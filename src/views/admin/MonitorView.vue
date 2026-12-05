@@ -1,0 +1,155 @@
+<script setup>
+import { computed } from 'vue'
+import AppIcon from '@/components/AppIcon.vue'
+import { useSessionStore } from '@/stores/session'
+
+const store = useSessionStore()
+
+const DAY = 86400000
+
+const days = computed(() => {
+  const today = new Date().setHours(0, 0, 0, 0)
+  return Array.from({ length: 7 }, (_, i) => {
+    const start = today - (6 - i) * DAY
+    const end = start + DAY
+    const calls = store.callLogs.filter((l) => l.at >= start && l.at < end)
+    return {
+      label: new Date(start).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' }),
+      count: calls.length,
+      tokens: calls.reduce((s, l) => s + (l.tokens || 0), 0),
+      isToday: i === 6,
+    }
+  })
+})
+
+const maxCount = computed(() => Math.max(1, ...days.value.map((d) => d.count)))
+
+const metrics = computed(() => {
+  const today = store.todayCalls
+  const ok = today.filter((c) => c.status === 'success').length
+  const avg = today.length ? today.reduce((s, c) => s + (c.latency || 0), 0) / today.length : 0
+  return [
+    { label: '今日调用', value: today.length, unit: '次', delta: `累计 ${store.callLogs.length} 次`, tone: 'ok' },
+    { label: '今日 tokens', value: today.reduce((s, c) => s + (c.tokens || 0), 0), unit: '', delta: `总计 ${store.totalTokens}`, tone: 'ok' },
+    { label: '平均耗时', value: (avg / 1000).toFixed(1), unit: 's', delta: '本地模拟受限于打字速度', tone: 'neutral' },
+    { label: '成功率', value: today.length ? Math.round((ok / today.length) * 100) : 0, unit: '%', delta: `${ok}/${today.length}`, tone: ok === today.length ? 'ok' : 'warn' },
+  ]
+})
+
+const recent = computed(() => store.callLogs.slice(0, 8))
+const when = (ts) => new Date(ts).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
+</script>
+
+<template>
+  <div>
+    <div class="admin-head">
+      <h1>额度监控</h1>
+      <p>按日统计调用量、token 消耗与成功率，数据来自真实调用记录</p>
+    </div>
+
+    <div class="metric-row" style="margin-bottom: 16px">
+      <div v-for="m in metrics" :key="m.label" class="metric">
+        <div class="metric-label">{{ m.label }}</div>
+        <div class="metric-value">
+          {{ m.value }}<span class="tiny dim" style="font-weight: 400; margin-left: 3px">{{ m.unit }}</span>
+        </div>
+        <div class="metric-delta" :class="m.tone === 'ok' ? 'ok-text' : m.tone === 'warn' ? 'warn-text' : 'dim'">
+          {{ m.delta }}
+        </div>
+      </div>
+    </div>
+
+    <div style="display: grid; grid-template-columns: 1.6fr 1fr; gap: 16px" class="mon-grid">
+      <section class="card card-pad">
+        <div class="card-head">
+          <h2 class="card-title">近 7 天调用量</h2>
+          <span class="tiny dim">单位：次</span>
+        </div>
+
+        <svg viewBox="0 0 620 220" width="100%" role="img" aria-label="近七天调用量柱状图" style="overflow: visible">
+          <line x1="40" y1="180" x2="600" y2="180" stroke="#E3E8EA" stroke-width="1" />
+          <g v-for="(d, i) in days" :key="d.label">
+            <rect
+              :x="52 + i * 76"
+              :y="180 - (d.count / maxCount) * 140"
+              width="40"
+              :height="Math.max(2, (d.count / maxCount) * 140)"
+              rx="5"
+              :fill="d.isToday ? '#1B4B5A' : '#A9C2C9'"
+            />
+            <text
+              :x="72 + i * 76"
+              :y="180 - (d.count / maxCount) * 140 - 7"
+              text-anchor="middle"
+              font-size="11"
+              fill="#5A6B73"
+            >{{ d.count }}</text>
+            <text :x="72 + i * 76" y="198" text-anchor="middle" font-size="11" fill="#8A979D">{{ d.label }}</text>
+          </g>
+        </svg>
+
+        <p class="tiny dim" style="margin-top: 6px">深色柱为今天；无数据时柱高为 0，去前台调用一次即可看到变化。</p>
+      </section>
+
+      <section class="card card-pad">
+        <h2 class="card-title" style="margin-bottom: 14px">消耗构成</h2>
+        <div style="display: flex; flex-direction: column; gap: 12px">
+          <div v-for="d in days.slice(-3).reverse()" :key="d.label">
+            <div style="display: flex; justify-content: space-between; font-size: 12.5px; margin-bottom: 5px">
+              <span class="muted">{{ d.label }}{{ d.isToday ? '（今天）' : '' }}</span>
+              <span>{{ d.tokens }} tokens</span>
+            </div>
+            <div style="height: 6px; border-radius: 3px; background: #EEF2F3; overflow: hidden">
+              <div
+                style="height: 100%; border-radius: 3px; background: var(--gold)"
+                :style="{ width: Math.min(100, (d.tokens / Math.max(1, ...days.map(x => x.tokens))) * 100) + '%' }"
+              ></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="alert alert-gold" style="margin-top: 18px">
+          <AppIcon name="zap" :size="15" />
+          <span class="tiny">当前为本地模拟，不消耗平台额度。接入真实接口后，这里直接反映扣子侧用量。</span>
+        </div>
+      </section>
+    </div>
+
+    <section class="card" style="margin-top: 16px; overflow: hidden">
+      <div style="padding: 14px 18px; border-bottom: 1px solid var(--line)">
+        <h2 class="card-title">最近调用</h2>
+      </div>
+      <div v-if="!recent.length" class="empty" style="padding: 36px">
+        <p class="tiny">暂无记录</p>
+      </div>
+      <div v-else class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr><th>时间</th><th>材料</th><th>类型</th><th>tokens</th><th>状态</th></tr>
+          </thead>
+          <tbody>
+            <tr v-for="l in recent" :key="l.id">
+              <td class="dim">{{ when(l.at) }}</td>
+              <td style="max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{ l.docName }}</td>
+              <td>{{ l.type }}</td>
+              <td>{{ l.tokens }}</td>
+              <td>
+                <span class="badge" :class="l.status === 'success' ? 'badge-ok' : 'badge-danger'">
+                  {{ l.status === 'success' ? '成功' : '失败' }}
+                </span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+</template>
+
+<style scoped>
+.ok-text { color: var(--success); }
+.warn-text { color: var(--gold-ink); }
+@media (max-width: 1100px) {
+  .mon-grid { grid-template-columns: 1fr !important; }
+}
+</style>

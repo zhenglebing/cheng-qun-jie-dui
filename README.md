@@ -51,6 +51,54 @@ flowchart LR
 
 `https://pb-ytfvupsvdd2eyizlqbbazbqzcaj34oo2vy33saa.ai.modao.ink/index.html`
 
+## 运行项目
+
+仓库根目录是可运行的前端工程（Vue 3 + Vite），`web/` 保留为早期静态原型。
+
+```bash
+# 安装依赖
+npm install
+
+# 本地开发（默认 http://localhost:5173）
+npm run dev
+
+# 构建静态产物到 dist/
+npm run build
+
+# 预览构建结果（默认 http://localhost:4173）
+npm run preview
+```
+
+构建产物是纯静态文件，可直接部署到 GitHub Pages / Vercel；路由使用 hash 模式，子目录部署无需额外配置。
+
+### 已实现能力
+
+| 模块 | 状态 | 说明 |
+|---|---|---|
+| 材料上传 | 已实现 | 拖拽或点击上传 TXT / Markdown / CSV / JSON，浏览器本地解析；另提供粘贴入口 |
+| 考点提炼 | 已实现 | 基于材料原文抽取，按定义 / 流程 / 性能 / 对比归类 |
+| 习题生成 | 已实现 | 依据原句出理解题，答案可回溯到具体句子 |
+| 知识点答疑 | 已实现 | 关键词滑窗检索原文，命中则引用并标注句序，未命中明确回复「材料中未涉及」 |
+| 流式输出 | 已实现 | 逐段返回，带光标；生成过程可滚动查看 |
+| 会话持久化 | 已实现 | 会话与材料写入浏览器本地存储，刷新不丢；带 schema 版本号与配额兜底 |
+| 结果带走 | 已实现 | 一键复制全文、导出 Markdown |
+| 管理后台 | 已实现 | 登录、智能体人设与参数、指令模板增删改、调用记录、额度监控 |
+| 响应式 | 已实现 | 三档断点（≥1200 / 768–1199 / <768），会话栏在窄屏转为抽屉 |
+| 图标与图表 | 已实现 | 全部内联 SVG，无外部 CDN 请求，断网可正常演示 |
+
+### AI 服务模式
+
+`src/services/api.js` 是适配层，两种模式自动切换：
+
+- **本地模拟**（默认）：不配置任何密钥，基于上传材料做真实抽取与检索，结果随材料变化，零调用成本。
+- **真实接口**：在项目根目录新建 `.env.local`，填入 `VITE_COZE_TOKEN` 与 `VITE_COZE_BOT_ID`，即转为调用扣子接口；请求失败时自动降级回本地模拟。
+
+> 密钥只从环境变量读取，不写入代码，`.env*` 已在 `.gitignore` 中排除。
+
+### 演示账号
+
+后台地址 `#/admin`，演示账号 `admin` / `admin123`。该账号为前端校验，仅用于原型演示，不具备真实鉴权能力（见《系统设计说明书》8.7 节）。
+
 ## 设计文档
 
 | 文档 | 内容 |
@@ -64,14 +112,25 @@ flowchart LR
 
 ```text
 .
-├── README.md
+├── index.html               # 应用入口
+├── package.json
+├── vite.config.js
+├── src/
+│   ├── main.js
+│   ├── router/              # hash 路由与后台鉴权守卫
+│   ├── stores/              # Pinia：材料、会话、配置、调用日志
+│   ├── services/            # AI 适配层（真实接口 / 本地模拟）与文件解析
+│   ├── components/          # 顶栏、图标、提示
+│   ├── views/               # 前台 4 页 + 后台 5 页
+│   ├── utils/               # Markdown 渲染、轻提示
+│   └── styles/              # tokens / base / components 三层
 ├── docs/
 │   ├── assets/              # README 横幅
 │   ├── uml/                 # UML / ER 源文件与渲染图
 │   ├── 系统设计说明书.pdf
 │   └── 数据库设计说明书.pdf
 ├── prototype/               # 原型 PDF 备份
-└── web/                     # 静态交互原型页面与资源
+└── web/                     # 早期静态原型（保留备查）
 ```
 
 ---

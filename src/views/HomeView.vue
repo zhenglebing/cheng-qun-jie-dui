@@ -1,0 +1,92 @@
+<script setup>
+import { computed } from 'vue'
+import { useRouter } from 'vue-router'
+import AppIcon from '@/components/AppIcon.vue'
+import { useSessionStore } from '@/stores/session'
+
+const router = useRouter()
+const store = useSessionStore()
+
+const hasDoc = computed(() => store.docs.length > 0)
+
+const features = [
+  { icon: 'list', title: '考点提炼', desc: '把一章几十页的材料压缩成可背诵的考点清单，按定义、流程、对比自动归类。' },
+  { icon: 'book', title: '习题生成', desc: '围绕材料原文出理解题，答案可回溯到具体句子，不是凭空编的题库。' },
+  { icon: 'message', title: '知识点答疑', desc: '针对具体问题检索材料，先给结论再给依据，材料没写就明确说没有。' },
+]
+
+const steps = [
+  { no: 1, title: '上传材料', desc: 'TXT / Markdown 直接拖进来，本地解析，不上传服务器。' },
+  { no: 2, title: '选一条指令', desc: '提炼考点、生成习题或直接提问，结果按段流式返回。' },
+  { no: 3, title: '带走结果', desc: '一键复制或导出 Markdown，会话自动留在历史记录里。' },
+]
+
+function start() {
+  router.push(hasDoc.value ? '/workbench' : '/workbench')
+}
+</script>
+
+<template>
+  <main class="page">
+    <section class="hero">
+      <span class="hero-kicker">
+        <AppIcon name="sparkles" :size="13" />
+        只依据你上传的课程材料作答
+      </span>
+      <h1>把课程材料变成<br /><em>能背、能练、能问</em>的复习助手</h1>
+      <p class="hero-lead">
+        上传一章讲义，三分钟内拿到考点清单、配套习题和逐句可溯源的答疑。
+        不做泛泛的通用问答，每一条结论都能指回材料原文。
+      </p>
+      <div class="hero-actions">
+        <button class="btn btn-primary" @click="start">
+          <AppIcon name="upload" :size="16" />
+          上传材料开始
+        </button>
+        <RouterLink class="btn btn-secondary" to="/history">
+          <AppIcon name="history" :size="16" />
+          查看历史记录
+        </RouterLink>
+      </div>
+    </section>
+
+    <section>
+      <div class="grid-3">
+        <article v-for="f in features" :key="f.title" class="card feature">
+          <div class="feature-icon"><AppIcon :name="f.icon" :size="19" /></div>
+          <h3>{{ f.title }}</h3>
+          <p>{{ f.desc }}</p>
+        </article>
+      </div>
+    </section>
+
+    <section style="margin-top: 44px">
+      <div class="card-head" style="margin-bottom: 14px">
+        <h2 class="card-title">怎么用</h2>
+        <span class="tiny dim">三步，不需要注册</span>
+      </div>
+      <div class="steps">
+        <div v-for="s in steps" :key="s.no" class="card step">
+          <span class="step-no">{{ s.no }}</span>
+          <div>
+            <h3 style="font-size: 13.5px; font-weight: 600; margin-bottom: 3px">{{ s.title }}</h3>
+            <p class="tiny muted" style="line-height: 1.7">{{ s.desc }}</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section v-if="hasDoc" class="card card-pad" style="margin-top: 24px">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title">接着上次的材料继续</h2>
+          <p class="tiny dim" style="margin-top: 2px">{{ store.activeDoc?.name }}</p>
+        </div>
+        <RouterLink class="btn btn-secondary btn-sm" :to="`/chat/${store.activeDocId}`">
+          继续复习
+          <AppIcon name="right" :size="14" />
+        </RouterLink>
+      </div>
+    </section>
+  </main>
+</template>
