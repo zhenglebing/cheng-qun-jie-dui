@@ -4,9 +4,11 @@ const STORAGE_KEY = 'ra:state'
 const SCHEMA_VERSION = 2
 const MAX_DOCS = 20
 const MAX_CONVERSATIONS = 50
+const MAX_MESSAGES_PER_CONVERSATION = 100
+export const MAX_DOCUMENT_CHARACTERS = 400_000
 
 const now = () => Date.now()
-const uid = () => Math.random().toString(36).slice(2, 10) + now().toString(36).slice(-4)
+const uid = () => globalThis.crypto?.randomUUID?.() || `${now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`
 
 const defaultTemplates = [
   { id: 'tpl-kp', name: '提炼考点', command: '考点提炼', desc: '从材料中抽取核心考点与定义', enabled: true },
@@ -18,6 +20,7 @@ const defaultTemplates = [
 function initialState() {
   return {
     version: SCHEMA_VERSION,
+    storageWarning: false,
     docs: [],
     conversations: [],
     activeDocId: null,
@@ -40,8 +43,48 @@ function load() {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (!raw) return initialState()
     const data = JSON.parse(raw)
-    if (data.version !== SCHEMA_VERSION) return initialState()
-    return { ...initialState(), ...data }
+    if (!data || typeof data !== 'object') return initialState()
+
+    // 兼容旧版本的数据结构。只接收符合预期形状的数据，避免损坏的缓存拖垮整个应用。
+    const defaults = initialState()
+    const docs = Array.isArray(data.docs)
+      ? data.docs
+        .filter((d) => d && typeof d.id === 'string' && typeof d.name === 'string' && typeof d.text === 'string')
+        .slice(0, MAX_DOCS)
+        .map((d) => ({ ...d, chars: d.text.length }))
+      : []
+    const docIds = new Set(docs.map((d) => d.id))
+    const conversations = Array.isArray(data.conversations)
+      ? data.conversations
+        .filter((c) => c && typeof c.id === 'string' && docIds.has(c.docId))
+        .slice(0, MAX_CONVERSATIONS)
+        .map((c) => ({
+          ...c,
+          messages: (Array.isArray(c.messages) ? c.messages : [])
+            .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.text === 'string')
+            .slice(-MAX_MESSAGES_PER_CONVERSATION)
+            .map((m) => ({
+              ...m,
+              text: m.streaming && !m.text ? '上次生成未完成，请重新提问继续复习。' : m.text,
+              streaming: false,
+            })),
+        }))
+      : []
+
+    return {
+      ...defaults,
+      ...data,
+      version: SCHEMA_VERSION,
+      storageWarning: false,
+      docs,
+      conversations,
+      activeDocId: docIds.has(data.activeDocId) ? data.activeDocId : docs[0]?.id || null,
+      // 演示登录状态不作为认证凭证持久化；刷新后要求重新登录。
+      admin: { loggedIn: false, user: '' },
+      callLogs: Array.isArray(data.callLogs) ? data.callLogs.slice(0, 200) : [],
+      templates: Array.isArray(data.templates) ? data.templates : defaults.templates,
+      agentConfig: { ...defaults.agentConfig, ...(data.agentConfig || {}) },
+    }
   } catch {
     return initialState()
   }
@@ -62,28 +105,63 @@ export const useSessionStore = defineStore('session', {
 
   actions: {
     persist() {
+      const snapshot = {
+        version: SCHEMA_VERSION,
+        docs: this.docs.slice(0, MAX_DOCS),
+        conversations: this.conversations.slice(0, MAX_CONVERSATIONS).map((c) => ({
+          ...c,
+          messages: c.messages.slice(-MAX_MESSAGES_PER_CONVERSATION),
+        })),
+        activeDocId: this.activeDocId,
+        // 这是纯前端演示登录，不把登录态当作安全凭证保存。
+        admin: { loggedIn: false, user: '' },
+        agentConfig: this.agentConfig,
+        templates: this.templates,
+        callLogs: this.callLogs.slice(0, 200),
+      }
+
       try {
-        const snapshot = {
-          version: this.version,
-          docs: this.docs.slice(0, MAX_DOCS),
-          conversations: this.conversations.slice(0, MAX_CONVERSATIONS),
-          activeDocId: this.activeDocId,
-          admin: this.admin,
-          agentConfig: this.agentConfig,
-          templates: this.templates,
-          callLogs: this.callLogs.slice(-200),
-        }
         localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot))
+        this.storageWarning = false
+        return true
       } catch {
-        // 配额溢出：优先丢弃最旧的文档正文，保证会话仍可保存
-        this.docs = this.docs.slice(0, 5).map((d, i) => (i === 0 ? d : { ...d, text: '' }))
+        // 配额紧张时逐级精简持久化副本，不修改页面当前正在使用的内存态。
+        const activeDoc = snapshot.docs.find((d) => d.id === snapshot.activeDocId)
+        const compact = {
+          ...snapshot,
+          docs: activeDoc ? [activeDoc] : [],
+          conversations: snapshot.conversations
+            .filter((c) => c.docId === activeDoc?.id)
+            .slice(0, 15)
+            .map((c) => ({ ...c, messages: c.messages.slice(-30) })),
+          callLogs: [],
+        }
         try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(this.$state))
-        } catch { /* 存储不可用时仅保留内存态 */ }
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(compact))
+          this.storageWarning = true
+          return true
+        } catch {
+          const minimal = {
+            ...compact,
+            conversations: compact.conversations.slice(0, 5).map((c) => ({ ...c, messages: c.messages.slice(-4) })),
+          }
+          try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(minimal))
+            this.storageWarning = true
+            return true
+          } catch {
+            // 保留上一次成功写入的快照；本次更改仍保留在当前内存态。
+            this.storageWarning = true
+            return false
+          }
+        }
       }
     },
 
     addDoc({ name, size, ext, text }) {
+      if (typeof text !== 'string' || text.length > MAX_DOCUMENT_CHARACTERS) {
+        throw new Error(`单份材料最多支持 ${MAX_DOCUMENT_CHARACTERS.toLocaleString()} 个字符，请拆分后上传`)
+      }
       const doc = {
         id: uid(), name, size, ext, text: text || '',
         chars: (text || '').length, createdAt: now(),
@@ -124,6 +202,9 @@ export const useSessionStore = defineStore('session', {
       const conv = this.conversations.find((c) => c.id === convId)
       if (!conv) return
       conv.messages.push({ id: uid(), at: now(), ...message })
+      if (conv.messages.length > MAX_MESSAGES_PER_CONVERSATION) {
+        conv.messages.splice(0, conv.messages.length - MAX_MESSAGES_PER_CONVERSATION)
+      }
       conv.updatedAt = now()
       if (conv.messages.length === 1 && message.role === 'user') {
         conv.title = message.text.slice(0, 20) || conv.title

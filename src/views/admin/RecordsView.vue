@@ -49,7 +49,7 @@ function openConv(c) {
               <th>材料</th>
               <th>类型</th>
               <th>输入</th>
-              <th>tokens</th>
+              <th>tokens（代理可返回实际值）</th>
               <th>耗时</th>
               <th>来源</th>
               <th>状态</th>
@@ -64,7 +64,7 @@ function openConv(c) {
               <td>{{ l.tokens }}</td>
               <td class="dim">{{ ms(l.latency) }}</td>
               <td>
-                <span class="badge badge-neutral">{{ l.mode === 'live' ? '真实接口' : '本地模拟' }}</span>
+                <span class="badge badge-neutral">{{ l.mode === 'server' ? '服务端代理' : l.mode === 'cache' ? '缓存命中' : '本地模拟' }}</span>
               </td>
               <td>
                 <span class="badge" :class="l.status === 'success' ? 'badge-ok' : 'badge-danger'">

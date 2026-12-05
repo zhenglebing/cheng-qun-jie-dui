@@ -3,7 +3,7 @@ import { ref, computed, watch, nextTick, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppIcon from '@/components/AppIcon.vue'
 import { useSessionStore } from '@/stores/session'
-import { streamAnswer, suggestFollowUps, isLiveMode } from '@/services/api'
+import { streamAnswer, suggestFollowUps, hasServerProxy } from '@/services/api'
 import { renderMarkdown } from '@/utils/markdown'
 import { showToast } from '@/utils/toast'
 
@@ -24,6 +24,7 @@ const conv = computed(() => store.conversations.find((c) => c.id === convId.valu
 const messages = computed(() => conv.value?.messages || [])
 const convList = computed(() => store.conversations.filter((c) => c.docId === docId.value))
 const commands = computed(() => store.templates.filter((t) => t.enabled))
+const MAX_QUESTION_CHARS = 2_000
 
 // 一轮问答 = 一条 user + 一条 assistant，列表按轮次显示，避免「4 条」被读成「4 个考点」
 const roundCount = (c) => Math.max(1, Math.ceil(c.messages.length / 2))
@@ -65,12 +66,14 @@ function newConversation() {
   const created = store.createConversation(docId.value, '新会话')
   convId.value = created.id
   convOpen.value = false
+  router.replace({ name: 'chat', params: { docId: docId.value }, query: { c: created.id } })
   nextTick(scrollBottom)
 }
 
 function switchConversation(id) {
   convId.value = id
   convOpen.value = false
+  router.replace({ name: 'chat', params: { docId: docId.value }, query: { c: id } })
   nextTick(scrollBottom)
 }
 
@@ -83,6 +86,10 @@ async function send(text, command) {
   const question = (text || '').trim()
   if (!doc.value) return
   if (!question && !command) return
+  if (question.length > MAX_QUESTION_CHARS) {
+    showToast(`问题最多 ${MAX_QUESTION_CHARS.toLocaleString()} 个字符`, 'error')
+    return
+  }
   if (streaming.value) { showToast('正在生成，稍等一下', 'info'); return }
 
   ensureConversation()
@@ -102,12 +109,25 @@ async function send(text, command) {
   await nextTick(scrollBottom)
 
   const target = store.conversations.find((c) => c.id === convId.value)
+  if (!target) {
+    streaming.value = false
+    showToast('会话已不存在，请重新打开', 'error')
+    return
+  }
   const last = target.messages[target.messages.length - 1]
   const started = Date.now()
   let buffer = ''
+  let answerMode = 'mock'
+  let reportedTokens = null
+  let tokenSource = 'estimated'
 
   try {
-    for await (const chunk of streamAnswer({ doc: doc.value, command, question, lastAnswer })) {
+    for await (const chunk of streamAnswer({
+      doc: doc.value, command, question, lastAnswer,
+      agentConfig: store.agentConfig,
+      onMode: (mode) => { answerMode = mode },
+      onUsage: (tokens, source) => { reportedTokens = tokens; tokenSource = source },
+    })) {
       buffer += chunk
       last.text = buffer
       await nextTick(scrollBottom)
@@ -118,18 +138,22 @@ async function send(text, command) {
       docName: doc.value.name,
       type: command || '自由提问',
       chars: shown.length,
-      tokens: Math.ceil(buffer.length * 1.4),
+      tokens: tokenSource === 'cached' ? 0 : reportedTokens ?? Math.ceil(buffer.length * 1.4),
+      tokenSource,
       latency: Date.now() - started,
       status: 'success',
-      mode: isLiveMode ? 'live' : 'mock',
+      mode: answerMode,
     })
+    if (hasServerProxy && answerMode === 'mock') {
+      showToast('服务端暂不可用，已切换到本地模拟回答', 'info', 3200)
+    }
   } catch (err) {
     last.streaming = false
     last.text = buffer || `生成失败：${err.message || '未知错误'}`
     store.logCall({
       docId: docId.value, docName: doc.value?.name || '',
       type: command || '自由提问', chars: shown.length, tokens: 0,
-      latency: Date.now() - started, status: 'error', mode: isLiveMode ? 'live' : 'mock',
+      latency: Date.now() - started, status: 'error', mode: answerMode,
     })
     showToast('生成中断，已保留已有内容', 'error')
   } finally {
@@ -161,7 +185,16 @@ async function copyAll() {
     await navigator.clipboard.writeText(md)
     showToast('已复制到剪贴板', 'success')
   } catch {
-    showToast('浏览器不允许剪贴板访问', 'error')
+    const fallback = document.createElement('textarea')
+    fallback.value = md
+    fallback.setAttribute('readonly', '')
+    fallback.style.position = 'fixed'
+    fallback.style.opacity = '0'
+    document.body.append(fallback)
+    fallback.select()
+    const copied = document.execCommand('copy')
+    fallback.remove()
+    showToast(copied ? '已复制到剪贴板' : '浏览器不允许剪贴板访问', copied ? 'success' : 'error')
   }
 }
 
@@ -178,9 +211,10 @@ function exportMd() {
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = `${conv.value.title || '复习记录'}.md`
+  const safeName = (conv.value.title || '复习记录').replace(/[\\/:*?"<>|]/g, '_').slice(0, 80)
+  a.download = `${safeName}.md`
   a.click()
-  URL.revokeObjectURL(url)
+  setTimeout(() => URL.revokeObjectURL(url), 0)
   showToast('已导出 Markdown', 'success')
 }
 
@@ -192,11 +226,15 @@ onMounted(() => {
   nextTick(scrollBottom)
 })
 
-watch(() => route.params.docId, (id) => {
-  if (!id || id === docId.value) return
-  docId.value = id
+watch(() => [route.params.docId, route.query.c], ([id]) => {
+  const nextId = id || store.activeDocId || ''
+  const changedDoc = nextId !== docId.value
+  docId.value = nextId
   convId.value = ''
-  if (doc.value) { store.setActiveDoc(id); ensureConversation() }
+  if (doc.value) {
+    if (changedDoc) store.setActiveDoc(nextId)
+    ensureConversation()
+  }
   nextTick(scrollBottom)
 })
 </script>
@@ -239,14 +277,14 @@ watch(() => route.params.docId, (id) => {
     <section class="chat-main">
       <header class="chat-head">
         <div style="display: flex; align-items: center; gap: 10px; min-width: 0">
-          <button class="btn btn-ghost btn-sm conv-toggle" title="会话列表" @click="convOpen = !convOpen">
+          <button class="btn btn-ghost btn-sm conv-toggle" aria-label="会话列表" :aria-expanded="convOpen" @click="convOpen = !convOpen">
             <AppIcon name="menu" :size="16" />
           </button>
           <div style="min-width: 0">
             <div style="font-size: 13.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">
               {{ doc.name }}
             </div>
-            <div class="tiny dim">{{ doc.chars }} 字符 · {{ isLiveMode ? '真实接口' : '本地模拟' }}</div>
+            <div class="tiny dim">{{ doc.chars }} 字符 · {{ hasServerProxy ? '已配置服务端代理' : '本地模拟' }}</div>
           </div>
         </div>
         <div style="display: flex; gap: 8px">
@@ -333,6 +371,7 @@ watch(() => route.params.docId, (id) => {
               ref="composerEl"
               v-model="draft"
               rows="1"
+              :maxlength="MAX_QUESTION_CHARS"
               placeholder="问一个具体问题，答案会指回材料原文"
               @keydown.enter="onEnter"
               @input="autoGrow"

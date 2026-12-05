@@ -1,5 +1,5 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppIcon from '@/components/AppIcon.vue'
 import AppToast from '@/components/AppToast.vue'
@@ -9,6 +9,10 @@ import { showToast } from '@/utils/toast'
 const route = useRoute()
 const router = useRouter()
 const store = useSessionStore()
+
+watch(() => store.storageWarning, (limited) => {
+  if (limited) showToast('浏览器存储空间不足：已优先保留当前材料和近期会话', 'info', 5000)
+})
 
 const nav = [
   { key: 'home', label: '首页', to: '/' },

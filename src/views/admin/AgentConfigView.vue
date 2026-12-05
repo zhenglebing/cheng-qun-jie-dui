@@ -3,7 +3,7 @@ import { ref, computed } from 'vue'
 import AppIcon from '@/components/AppIcon.vue'
 import { useSessionStore } from '@/stores/session'
 import { showToast } from '@/utils/toast'
-import { isLiveMode } from '@/services/api'
+import { hasServerProxy } from '@/services/api'
 
 const store = useSessionStore()
 
@@ -31,8 +31,8 @@ function reset() {
     <div class="alert alert-info" style="margin-bottom: 16px">
       <AppIcon name="shield" :size="16" />
       <span>
-        当前回答来源：<strong>{{ isLiveMode ? '扣子真实接口' : '本地模拟（未配置 Token）' }}</strong>。
-        模拟模式同样只依据上传材料作答，未配置 Token 时不会产生任何调用费用。
+        当前回答来源：<strong>{{ hasServerProxy ? '服务端代理已配置' : '本地模拟' }}</strong>。
+        模型密钥只应保存在服务端；配置代理前，应用只在本机按材料内容生成模拟回答。
       </span>
     </div>
 
@@ -48,7 +48,7 @@ function reset() {
         <div class="field">
           <label class="label" for="persona">人设（System Prompt）</label>
           <textarea id="persona" v-model="form.persona" class="textarea"></textarea>
-          <span class="hint">描述智能体的身份与语气，建议一句话说清角色与边界。</span>
+          <span class="hint">本地模拟不调用模型；服务端代理会收到此配置，并自行应用人设与约束。</span>
         </div>
 
         <div class="field">
@@ -78,20 +78,21 @@ function reset() {
           <label class="label" for="model">模型</label>
           <select id="model" v-model="form.model" class="select">
             <option value="mock-review-1">mock-review-1（本地模拟）</option>
-            <option value="doubao-pro">豆包 pro（需配置 Token）</option>
-            <option value="deepseek-chat">DeepSeek chat（需配置 Token）</option>
+            <option value="doubao-pro">doubao-pro（服务端代理）</option>
+            <option value="deepseek-chat">deepseek-chat（服务端代理）</option>
           </select>
         </div>
 
         <div class="field">
           <label class="label" for="temp">温度　{{ Number(form.temperature).toFixed(1) }}</label>
           <input id="temp" v-model="form.temperature" type="range" min="0" max="1" step="0.1" style="width: 100%" />
-          <span class="hint">越低越稳定，复习场景建议 0.2–0.4。</span>
+          <span class="hint">服务端代理可读取该参数；本地模拟不使用温度。</span>
         </div>
 
         <div class="field">
           <label class="label" for="tokens">单次最大输出（tokens）</label>
           <input id="tokens" v-model="form.maxTokens" type="number" class="input" min="256" max="8192" step="128" />
+          <span class="hint">服务端代理可读取该参数；本地模拟不限制输出 Token。</span>
         </div>
 
         <div class="alert alert-gold" style="margin-top: 4px">

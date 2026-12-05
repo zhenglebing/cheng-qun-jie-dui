@@ -1,15 +1,18 @@
 /**
  * AI 服务适配层
- * - 配置了 VITE_COZE_TOKEN 时走真实接口（骨架已留）
- * - 否则走本地模拟：基于上传材料的真实文本做抽取与检索，结果随材料变化，不是固定文案
- * 这样断网、无额度、平台抖动时演示依然完整（对应优化项 S5 的降级方案）
+ * - 可选地调用同源服务端代理（浏览器端不保存第三方密钥）
+ * - 未配置或代理不可用时，使用基于当前材料的本地模拟
  */
 
-const COZE_TOKEN = import.meta.env.VITE_COZE_TOKEN || ''
-const COZE_BOT_ID = import.meta.env.VITE_COZE_BOT_ID || ''
-const COZE_ENDPOINT = 'https://api.coze.cn/open_api/v2/chat'
+const ASSISTANT_API_URL = (import.meta.env.VITE_ASSISTANT_API_URL || '').trim()
+const REQUEST_TIMEOUT_MS = 25_000
+const MAX_CONTEXT_CHARS = 12_000
+const MAX_ANSWER_CHARS = 50_000
+const CACHE_TTL_MS = 3 * 60_000
+const MAX_CACHED_ANSWERS = 40
+const serverAnswerCache = new Map()
 
-export const isLiveMode = Boolean(COZE_TOKEN && COZE_BOT_ID)
+export const hasServerProxy = Boolean(ASSISTANT_API_URL)
 
 /* ── 文本处理 ─────────────────────────────────── */
 
@@ -77,6 +80,15 @@ function retrieve(text, question, topK = 3) {
   const top = matched[0].hit
   // 只保留与最佳命中接近的句子，避免把弱相关句一起带出来
   return matched.filter((x) => x.hit >= top * 0.25).slice(0, topK)
+}
+
+function buildRelevantContext(doc, question) {
+  const text = doc.text || ''
+  const hits = question ? retrieve(text, question, 12) : []
+  const relevant = hits.length
+    ? hits.map((hit) => hit.s).join('\n')
+    : splitSentences(text).slice(0, 20).join('\n')
+  return relevant.slice(0, MAX_CONTEXT_CHARS)
 }
 
 function pickKeyPoints(text, limit = 6) {
@@ -332,45 +344,96 @@ function chunkText(text, min = 14, max = 26) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
-/**
- * @returns {AsyncGenerator<string>} 逐段产出的文本
- */
-export async function* streamAnswer({ doc, command, question, lastAnswer }) {
-  let full = ''
-  if (command === '考点提炼') full = buildKeyPoints(doc)
-  else if (command === '习题生成') full = buildExercises(doc)
-  else if (command === '章节小结') full = buildKeyPoints(doc).replace('考点提炼', '章节小结')
-  else full = buildAnswer(doc, question || command || '这份材料的重点', lastAnswer)
+async function requestServerAnswer({ doc, command, question, lastAnswer, agentConfig }) {
+  const controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
+  try {
+    const response = await fetch(ASSISTANT_API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      signal: controller.signal,
+      body: JSON.stringify({
+        command: command || '',
+        question: question || '',
+        lastAnswer: (lastAnswer || '').slice(0, 2_000),
+        agentConfig,
+        document: { name: doc.name || '', context: buildRelevantContext(doc, question) },
+      }),
+    })
+    if (!response.ok) {
+      const error = new Error(`服务端返回 ${response.status}`)
+      error.retryable = response.status === 408 || response.status === 429 || response.status >= 500
+      throw error
+    }
+    const payload = await response.json()
+    if (typeof payload?.answer !== 'string' || !payload.answer.trim()) {
+      throw new Error('服务端没有返回有效答案')
+    }
+    if (payload.answer.length > MAX_ANSWER_CHARS) throw new Error('服务端答案超出长度上限')
+    return {
+      answer: payload.answer.trim(),
+      tokens: Number.isFinite(payload.usage?.total_tokens) && payload.usage.total_tokens >= 0
+        ? Math.floor(payload.usage.total_tokens)
+        : null,
+    }
+  } finally {
+    clearTimeout(timeout)
+  }
+}
 
-  if (isLiveMode) {
-    // 真实接口：扣子 v2 chat（流式）。此处仅保留接入点，失败时由调用方降级到本地。
-    try {
-      const res = await fetch(COZE_ENDPOINT, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${COZE_TOKEN}` },
-        body: JSON.stringify({
-          bot_id: COZE_BOT_ID,
-          user: 'review-ai-web',
-          query: `${command || ''}\n${question || ''}\n\n材料：${(doc.text || '').slice(0, 3000)}`,
-          stream: true,
-        }),
-      })
-      if (res.ok && res.body) {
-        const reader = res.body.getReader()
-        const decoder = new TextDecoder()
-        while (true) {
-          const { done, value } = await reader.read()
-          if (done) break
-          const piece = decoder.decode(value, { stream: true })
-          const m = piece.match(/"content":"([\s\S]*?)"/)
-          if (m) yield m[1].replace(/\\n/g, '\n')
+function serverCacheKey({ doc, command, question, lastAnswer, agentConfig }) {
+  return JSON.stringify([doc.id, command || '', question || '', lastAnswer || '', agentConfig || {}])
+}
+
+function rememberServerAnswer(key, value) {
+  serverAnswerCache.delete(key)
+  serverAnswerCache.set(key, { ...value, expiresAt: Date.now() + CACHE_TTL_MS })
+  while (serverAnswerCache.size > MAX_CACHED_ANSWERS) {
+    serverAnswerCache.delete(serverAnswerCache.keys().next().value)
+  }
+}
+
+/** @returns {AsyncGenerator<string>} 逐段产出的文本 */
+export async function* streamAnswer({ doc, command, question, lastAnswer, agentConfig, onMode, onUsage }) {
+  let full = ''
+  let mode = 'mock'
+  let tokenUsage = null
+
+  if (ASSISTANT_API_URL && agentConfig?.enabled !== false) {
+    const key = serverCacheKey({ doc, command, question, lastAnswer, agentConfig })
+    const cached = serverAnswerCache.get(key)
+    if (cached && cached.expiresAt > Date.now()) {
+      full = cached.answer
+      mode = 'cache'
+      serverAnswerCache.delete(key)
+      serverAnswerCache.set(key, cached)
+    } else {
+      if (cached) serverAnswerCache.delete(key)
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          const result = await requestServerAnswer({ doc, command, question, lastAnswer, agentConfig })
+          full = result.answer
+          tokenUsage = result.tokens
+          mode = 'server'
+          rememberServerAnswer(key, { answer: full, tokens: result.tokens })
+          break
+        } catch (error) {
+          const retryable = error?.name === 'AbortError' || error?.retryable || error instanceof TypeError
+          if (attempt === 0 && retryable) continue
+          full = ''
         }
-        return
       }
-    } catch {
-      // 落到本地模拟
     }
   }
+
+  if (!full) {
+    if (command === '考点提炼') full = buildKeyPoints(doc)
+    else if (command === '习题生成') full = buildExercises(doc)
+    else if (command === '章节小结') full = buildKeyPoints(doc).replace('考点提炼', '章节小结')
+    else full = buildAnswer(doc, question || command || '这份材料的重点', lastAnswer)
+  }
+  onMode?.(mode)
+  onUsage?.(tokenUsage, mode === 'cache' ? 'cached' : tokenUsage === null ? 'estimated' : 'reported')
 
   for (const chunk of chunkText(full)) {
     await sleep(18 + Math.random() * 16)
@@ -387,8 +450,10 @@ export async function parseFile(file) {
   if (!TEXT_EXT.includes(ext)) {
     throw new Error(`暂不支持 .${ext} 格式，请上传 ${TEXT_EXT.join(' / ')} 文件`)
   }
+  if (file.size > 2 * 1024 * 1024) throw new Error('单个文件不能超过 2 MB')
   const text = await file.text()
   if (!text.trim()) throw new Error('文件内容为空，换一份再试')
+  if (text.length > 400_000) throw new Error('单份材料最多支持 400,000 个字符，请拆分后上传')
   return { name: file.name, size: file.size, ext, text }
 }
 

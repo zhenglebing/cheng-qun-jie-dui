@@ -238,13 +238,19 @@ button.chip:hover { border-color: #BFD3D8; }
 }
 .doc-row + .doc-row { margin-top: 10px; }
 .doc-row.is-active { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(27, 75, 90, .07); }
+.doc-select {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px;
+  text-align: left; border-radius: 8px;
+}
+.doc-select:focus-visible { outline-offset: 4px; }
+.doc-select .badge { margin-left: auto; }
 .doc-icon {
   width: 34px; height: 34px; border-radius: 8px; flex-shrink: 0;
   display: grid; place-items: center; background: var(--primary-soft); color: var(--primary);
 }
 .doc-meta { flex: 1; min-width: 0; }
 .doc-name { font-size: 13px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.doc-sub { font-size: 11.5px; color: var(--ink-3); }
+.doc-sub { display: block; font-size: 11.5px; color: var(--ink-3); }
 
 /* ── 后台 ───────────────────────────────────────── */
 .admin-shell {
@@ -381,4 +387,17 @@ button.chip:hover { border-color: #BFD3D8; }
   .composer { padding: 10px 14px 14px; }
   .card-pad { padding: 16px 16px; }
   .metric-value { font-size: 19px; }
+}
+
+@media (max-width: 480px) {
+  .topnav-inner { padding: 0 10px; gap: 8px; }
+  .brand { gap: 7px; }
+  .brand-mark { width: 27px; height: 27px; }
+  .brand-name { font-size: 13px; }
+  .nav-right { gap: 4px; }
+  .nav-links { gap: 0; }
+  .nav-links a { padding: 5px 6px; font-size: 11px; }
+  .nav-right > .btn-primary { padding: 6px 8px; font-size: 11px; }
+  .chat-head > div:last-child { gap: 4px !important; }
+  .chat-head > div:last-child .btn { padding: 6px 8px; }
 }

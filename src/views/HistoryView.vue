@@ -63,24 +63,22 @@ const when = (ts) => new Date(ts).toLocaleString('zh-CN', { month: '2-digit', da
         v-for="c in list"
         :key="c.id"
         class="card card-pad-sm hist-row"
-        role="button"
-        tabindex="0"
-        @click="open(c)"
-        @keydown.enter.prevent="open(c)"
       >
-        <div class="hist-main">
-          <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px">
-            <span class="badge badge-neutral">{{ c.docName }}</span>
-            <span class="tiny dim">{{ c.messages.length }} 条消息</span>
+        <button class="hist-open" type="button" @click="open(c)">
+          <div class="hist-main">
+            <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px">
+              <span class="badge badge-neutral">{{ c.docName }}</span>
+              <span class="tiny dim">{{ c.messages.length }} 条消息</span>
+            </div>
+            <h3 style="font-size: 13.5px; font-weight: 600">{{ c.title }}</h3>
+            <p class="tiny dim" style="margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">
+              {{ lastText(c) }}
+            </p>
           </div>
-          <h3 style="font-size: 13.5px; font-weight: 600">{{ c.title }}</h3>
-          <p class="tiny dim" style="margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">
-            {{ lastText(c) }}
-          </p>
-        </div>
+        </button>
         <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0">
           <span class="tiny dim">{{ when(c.updatedAt) }}</span>
-          <button class="btn btn-ghost btn-sm" title="删除" @click.stop="remove(c)">
+          <button class="btn btn-ghost btn-sm" type="button" aria-label="删除会话" @click="remove(c)">
             <AppIcon name="trash" :size="15" />
           </button>
         </div>
@@ -95,7 +93,8 @@ const when = (ts) => new Date(ts).toLocaleString('zh-CN', { month: '2-digit', da
   transition: border-color .15s, box-shadow .15s;
 }
 .hist-row:hover { border-color: #C9D6DA; box-shadow: var(--shadow); }
-.hist-main { min-width: 0; flex: 1; }
+.hist-open { min-width: 0; flex: 1; text-align: left; border-radius: 6px; }
+.hist-main { min-width: 0; }
 @media (max-width: 640px) {
   .hist-row { align-items: flex-start; }
 }

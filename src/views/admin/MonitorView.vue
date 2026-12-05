@@ -31,7 +31,7 @@ const metrics = computed(() => {
   return [
     { label: '今日调用', value: today.length, unit: '次', delta: `累计 ${store.callLogs.length} 次`, tone: 'ok' },
     { label: '今日 tokens', value: today.reduce((s, c) => s + (c.tokens || 0), 0), unit: '', delta: `总计 ${store.totalTokens}`, tone: 'ok' },
-    { label: '平均耗时', value: (avg / 1000).toFixed(1), unit: 's', delta: '本地模拟受限于打字速度', tone: 'neutral' },
+    { label: '平均耗时', value: (avg / 1000).toFixed(1), unit: 's', delta: '包含接口请求与前端输出时间', tone: 'neutral' },
     { label: '成功率', value: today.length ? Math.round((ok / today.length) * 100) : 0, unit: '%', delta: `${ok}/${today.length}`, tone: ok === today.length ? 'ok' : 'warn' },
   ]
 })
@@ -110,7 +110,7 @@ const when = (ts) => new Date(ts).toLocaleTimeString('zh-CN', { hour: '2-digit',
 
         <div class="alert alert-gold" style="margin-top: 18px">
           <AppIcon name="zap" :size="15" />
-          <span class="tiny">当前为本地模拟，不消耗平台额度。接入真实接口后，这里直接反映扣子侧用量。</span>
+          <span class="tiny">本地模拟按回答长度估算 tokens；服务端代理可返回 usage.total_tokens 记录实际用量。平台密钥应保存在服务端。</span>
         </div>
       </section>
     </div>

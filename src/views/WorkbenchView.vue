@@ -2,7 +2,7 @@
 import { ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import AppIcon from '@/components/AppIcon.vue'
-import { useSessionStore } from '@/stores/session'
+import { MAX_DOCUMENT_CHARACTERS, useSessionStore } from '@/stores/session'
 import { parseFile, formatSize } from '@/services/api'
 import { showToast } from '@/utils/toast'
 
@@ -24,19 +24,22 @@ function openPicker() {
 
 async function handleFiles(files) {
   const list = Array.from(files || [])
-  if (!list.length) return
+  if (!list.length || busy.value) return
   busy.value = true
-  for (const file of list) {
-    try {
-      const parsed = await parseFile(file)
-      store.addDoc(parsed)
-      showToast(`已解析 ${file.name}（${parsed.text.length} 字符）`, 'success')
-    } catch (err) {
-      showToast(err.message || '解析失败', 'error', 3200)
+  try {
+    for (const file of list) {
+      try {
+        const parsed = await parseFile(file)
+        store.addDoc(parsed)
+        showToast(`已解析 ${file.name}（${parsed.text.length} 字符）`, 'success')
+      } catch (err) {
+        showToast(`${file.name}：${err.message || '解析失败'}`, 'error', 3200)
+      }
     }
+  } finally {
+    busy.value = false
+    if (fileInput.value) fileInput.value.value = ''
   }
-  busy.value = false
-  if (fileInput.value) fileInput.value.value = ''
 }
 
 function onDrop(e) {
@@ -52,6 +55,10 @@ function submitPaste() {
   const text = pasteText.value.trim()
   if (text.length < 40) {
     showToast('至少粘贴 40 个字符的材料内容', 'error')
+    return
+  }
+  if (text.length > MAX_DOCUMENT_CHARACTERS) {
+    showToast(`单份材料最多支持 ${MAX_DOCUMENT_CHARACTERS.toLocaleString()} 个字符，请拆分后添加`, 'error', 3200)
     return
   }
   store.addDoc({
@@ -119,7 +126,7 @@ const when = (ts) => new Date(ts).toLocaleString('zh-CN', { month: '2-digit', da
       <p style="font-size: 13.5px; font-weight: 500">
         {{ busy ? '正在解析…' : '把材料拖到这里，或点击选择文件' }}
       </p>
-      <p class="tiny dim" style="margin-top: 4px">支持 TXT / Markdown / CSV / JSON，单个文件建议不超过 2 MB</p>
+      <p class="tiny dim" style="margin-top: 4px">支持 TXT / Markdown / CSV / JSON，单份材料最多 {{ MAX_DOCUMENT_CHARACTERS.toLocaleString() }} 个字符</p>
     </div>
 
     <div v-else class="card card-pad">
@@ -157,20 +164,23 @@ const when = (ts) => new Date(ts).toLocaleString('zh-CN', { month: '2-digit', da
           :key="doc.id"
           class="doc-row"
           :class="{ 'is-active': doc.id === store.activeDocId }"
-          role="button"
-          tabindex="0"
-          @click="store.setActiveDoc(doc.id)"
-          @keydown.enter.prevent="store.setActiveDoc(doc.id)"
         >
-          <span class="doc-icon"><AppIcon name="file" :size="17" /></span>
-          <div class="doc-meta">
-            <div class="doc-name">{{ doc.name }}</div>
-            <div class="doc-sub">
-              {{ formatSize(doc.size) }} · {{ doc.chars }} 字符 · {{ when(doc.createdAt) }}
-            </div>
-          </div>
-          <span v-if="doc.id === store.activeDocId" class="badge badge-ok">当前</span>
-          <button class="btn btn-ghost btn-sm" title="移除" @click.stop="remove(doc.id)">
+          <button
+            class="doc-select"
+            type="button"
+            :aria-pressed="doc.id === store.activeDocId"
+            @click="store.setActiveDoc(doc.id)"
+          >
+            <span class="doc-icon"><AppIcon name="file" :size="17" /></span>
+            <span class="doc-meta">
+              <span class="doc-name">{{ doc.name }}</span>
+              <span class="doc-sub">
+                {{ formatSize(doc.size) }} · {{ doc.chars }} 字符 · {{ when(doc.createdAt) }}
+              </span>
+            </span>
+            <span v-if="doc.id === store.activeDocId" class="badge badge-ok">当前</span>
+          </button>
+          <button class="btn btn-ghost btn-sm" type="button" aria-label="移除材料" @click="remove(doc.id)">
             <AppIcon name="trash" :size="15" />
           </button>
         </div>
