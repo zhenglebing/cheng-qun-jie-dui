@@ -18,27 +18,36 @@ export function renderMarkdown(md) {
   const lines = String(md || '').split('\n')
   const out = []
   let listOpen = false
+  let quote = []
 
   const closeList = () => {
     if (listOpen) { out.push('</ul>'); listOpen = false }
+  }
+  // 连续的引用行合并为一个块，避免同一段上下文被拆成多个散框
+  const closeQuote = () => {
+    if (quote.length) {
+      out.push(`<div class="quote">${quote.join('<br>')}</div>`)
+      quote = []
+    }
   }
 
   for (const raw of lines) {
     const line = raw.trimEnd()
 
-    if (!line.trim()) { closeList(); continue }
+    if (!line.trim()) { closeList(); closeQuote(); continue }
 
     if (line.startsWith('### ')) {
-      closeList(); out.push(`<h5>${inline(escapeHtml(line.slice(4)))}</h5>`); continue
+      closeList(); closeQuote(); out.push(`<h5>${inline(escapeHtml(line.slice(4)))}</h5>`); continue
     }
     if (line.startsWith('## ')) {
-      closeList(); out.push(`<h4>${inline(escapeHtml(line.slice(3)))}</h4>`); continue
+      closeList(); closeQuote(); out.push(`<h4>${inline(escapeHtml(line.slice(3)))}</h4>`); continue
     }
     if (line.startsWith('> ')) {
       closeList()
-      out.push(`<div class="quote">${inline(escapeHtml(line.slice(2)))}</div>`)
+      quote.push(inline(escapeHtml(line.slice(2))))
       continue
     }
+    closeQuote()
     if (/^[-*]\s+/.test(line)) {
       if (!listOpen) { out.push('<ul>'); listOpen = true }
       out.push(`<li>${inline(escapeHtml(line.replace(/^[-*]\s+/, '')))}</li>`)
@@ -53,5 +62,6 @@ export function renderMarkdown(md) {
     out.push(`<p>${inline(escapeHtml(line))}</p>`)
   }
   closeList()
+  closeQuote()
   return out.join('')
 }

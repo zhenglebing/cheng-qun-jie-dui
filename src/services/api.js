@@ -158,31 +158,162 @@ function buildExercises(doc) {
   ].join('\n')
 }
 
-function buildAnswer(doc, question) {
+/* ── 追问承接 ─────────────────────────────────── */
+
+// 这类问法不含材料术语，意图是「把上一轮说得更细」，不该按检索处理
+const META_HINTS = [
+  '例子', '举例', '具体', '详细', '展开', '再讲', '讲讲', '再说明',
+  '通俗', '怎么理解', '解释一下', '说明一下', '是什么意思', '为什么',
+]
+
+function isMetaQuestion(question) {
+  const t = String(question || '').replace(/\s/g, '')
+  if (!t || t.length > 12) return false
+  return META_HINTS.some((w) => t.includes(w))
+}
+
+// 从上一轮回答里取出正文行（剥掉编号、标签、引用符和出处后缀）
+function bodyLinesOf(answer) {
+  return String(answer || '')
+    .split('\n')
+    .map((l) => l
+      .replace(/^[\s>*#-]+/, '')
+      .replace(/\*\*/g, '')
+      .replace(/^\d+[.、．]\s*/, '')
+      .replace(/^(定义|要点|流程|性能|对比)[　\s]+/, '')
+      .replace(/\s*——.*$/, '')
+      .trim())
+    .filter((l) => l.length >= 16 && !/^(共识别|建议|以上内容|按照助教|问题「|材料内容不足|在《|考点提炼|习题生成|章节小结)/.test(l))
+    .slice(0, 4)
+}
+
+// 在材料原文里定位这句话，并取回前后相邻句
+function contextAround(text, line, span = 1) {
+  const sentences = splitSentences(text)
+  // 用多个滑动窗口尝试，避免句首残留标记导致定位失败
+  const heads = [line.slice(0, 12), line.slice(4, 16), line.slice(8, 20)].filter((h) => h.length >= 6)
+  const idx = sentences.findIndex((s) => heads.some((h) => s.includes(h)))
+  if (idx < 0) return null
+  return {
+    before: sentences.slice(Math.max(0, idx - span), idx),
+    hit: sentences[idx],
+    after: sentences.slice(idx + 1, idx + 1 + span),
+  }
+}
+
+const trimDot = (s) => String(s).replace(/[。！？；]$/, '')
+
+/* ── 推荐追问 ─────────────────────────────────── */
+
+const TERM_HEAD_BAD = /^[的了是在和与或也都就而及其这那有为对把被从到着过们个些种所之因如但若则并又很更最]/
+const TERM_TAIL_BAD = /[的了是在和与或也都就而及其这那有为对把被从到着过们个些种所之因如但若则并又很更最]$/
+
+/**
+ * 从材料中抽取真实存在过的术语，用于生成可点击的追问。
+ * 生成的每个问题都含材料原词，点击后一定能在原文里命中。
+ */
+export function suggestFollowUps(doc, lastAnswer = '', limit = 3) {
+  const text = doc?.text || ''
+  if (text.length < 40) return []
+  const sentences = splitSentences(text)
+  if (!sentences.length) return []
+
+  const freq = new Map()
+  for (const s of sentences) {
+    const seen = new Set()
+    for (const m of s.matchAll(/[a-zA-Z][a-zA-Z0-9_-]{1,15}/g)) seen.add(m[0])
+    const cn = s.replace(/[^\u4e00-\u9fa5]+/g, ' ')
+    for (const seg of cn.split(' ')) {
+      for (let len = 4; len >= 3; len--) {
+        for (let i = 0; i + len <= seg.length; i++) {
+          const w = seg.slice(i, i + len)
+          if (TERM_HEAD_BAD.test(w) || TERM_TAIL_BAD.test(w)) continue
+          seen.add(w)
+        }
+      }
+    }
+    for (const w of seen) freq.set(w, (freq.get(w) || 0) + 1)
+  }
+
+  const total = sentences.length
+  // 几乎每句都出现的词（例如整篇都在讲的主题词）区分度低，降权处理
+  const weightOf = ([w, n]) => {
+    const cover = n / total
+    const penalty = cover > 0.5 ? 0.35 : 1
+    return n * w.length * penalty
+  }
+  const byWeight = (arr) => arr.sort((a, b) => weightOf(b) - weightOf(a))
+  const entries = [...freq.entries()].filter(([, n]) => n >= 2)
+  const en = byWeight(entries.filter(([w]) => /^[a-zA-Z]/.test(w)))
+  const cn = byWeight(entries.filter(([w]) => !/^[a-zA-Z]/.test(w)))
+
+  // 英文/命令类词最准，优先；中文片段补充，并去掉被更长词包含的碎片
+  const terms = []
+  for (const [w] of [...en, ...cn]) {
+    if (terms.some((p) => p.includes(w) || w.includes(p))) continue
+    terms.push(w)
+    if (terms.length >= limit) break
+  }
+  if (!terms.length) {
+    return sentences.slice(0, limit).map((s) => `材料里「${trimDot(s).slice(0, 14)}…」这句怎么理解？`)
+  }
+
+  // 英文/命令类问「怎么用」，中文概念类问「再讲讲」，避免「根结点怎么用」这种别扭说法
+  const isCommand = (t) => /^[a-zA-Z]/.test(t)
+  const forms = [
+    (t) => `${t} 是什么？`,
+    (t) => (isCommand(t) ? `${t} 怎么用？` : `再讲讲 ${t}`),
+    (t) => `材料里关于 ${t} 的关键点有哪些？`,
+  ]
+  return terms.map((t, i) => forms[i % forms.length](t))
+}
+
+/* ── 答案构造 ─────────────────────────────────── */
+
+function buildAnswer(doc, question, lastAnswer) {
   const text = doc.text || ''
   const hits = retrieve(text, question)
 
-  if (!hits.length) {
+  if (hits.length) {
+    const lines = hits.map((h) => `> ${trimDot(h.s)}　—— 材料第 ${h.i + 1} 句`)
     return [
-      '## 材料中未涉及',
+      `## 关于「${question}」`,
       '',
-      `问题「${question}」在《${doc.name}》中没有找到对应内容。`,
+      `在《${doc.name}》中找到 ${hits.length} 处相关表述：`,
       '',
-      '按照助教人设约束，这里不做推测。可以换个说法再问，或上传包含该知识点的材料。',
+      ...lines,
+      '',
+      '**归纳**：' + hits.map((h) => trimDot(h.s)).join('；') + '。',
+      '',
+      '> 以上内容均来自材料原文，未做外部补充。',
     ].join('\n')
   }
 
-  const lines = hits.map((h) => `> ${h.s.replace(/[。！？；]$/, '')}　—— 材料第 ${h.i + 1} 句`)
+  // 没命中，但问法是「说得更细一点」时，接着上一轮原文展开，而不是直接拒答
+  if (isMetaQuestion(question)) {
+    for (const line of bodyLinesOf(lastAnswer)) {
+      const ctx = contextAround(text, line)
+      if (!ctx) continue
+      return [
+        `## 关于「${question}」`,
+        '',
+        '这一问是要把上一轮的内容说得更具体。材料里没有单独举的例子，下面把相关原文连同上下文一并列出，对照着看更清楚：',
+        '',
+        ...ctx.before.map((s) => `> ${trimDot(s)}`),
+        `> **${trimDot(ctx.hit)}**`,
+        ...ctx.after.map((s) => `> 　${trimDot(s)}`),
+        '',
+        '> 材料原文没有举例，这里不做外部补充。需要更多细节，可以换一种问法，或点下面的推荐问题。',
+      ].join('\n')
+    }
+  }
+
   return [
-    `## 关于「${question}」`,
+    '## 材料中未涉及',
     '',
-    `在《${doc.name}》中找到 ${hits.length} 处相关表述：`,
+    `问题「${question}」在《${doc.name}》中没有找到对应内容。`,
     '',
-    ...lines,
-    '',
-    '**归纳**：' + hits.map((h) => h.s.replace(/[。！？；]$/, '')).join('；') + '。',
-    '',
-    '> 以上内容均来自材料原文，未做外部补充。',
+    '这份材料只覆盖了一部分内容。下面推荐的问题都能在材料原文里找到依据，点一条继续；也可以换个说法再问，或上传包含该知识点的讲义。',
   ].join('\n')
 }
 
@@ -204,12 +335,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 /**
  * @returns {AsyncGenerator<string>} 逐段产出的文本
  */
-export async function* streamAnswer({ doc, command, question }) {
+export async function* streamAnswer({ doc, command, question, lastAnswer }) {
   let full = ''
   if (command === '考点提炼') full = buildKeyPoints(doc)
   else if (command === '习题生成') full = buildExercises(doc)
   else if (command === '章节小结') full = buildKeyPoints(doc).replace('考点提炼', '章节小结')
-  else full = buildAnswer(doc, question || command || '这份材料的重点')
+  else full = buildAnswer(doc, question || command || '这份材料的重点', lastAnswer)
 
   if (isLiveMode) {
     // 真实接口：扣子 v2 chat（流式）。此处仅保留接入点，失败时由调用方降级到本地。

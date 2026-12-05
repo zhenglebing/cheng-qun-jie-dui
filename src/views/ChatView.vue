@@ -3,7 +3,7 @@ import { ref, computed, watch, nextTick, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppIcon from '@/components/AppIcon.vue'
 import { useSessionStore } from '@/stores/session'
-import { streamAnswer, isLiveMode } from '@/services/api'
+import { streamAnswer, suggestFollowUps, isLiveMode } from '@/services/api'
 import { renderMarkdown } from '@/utils/markdown'
 import { showToast } from '@/utils/toast'
 
@@ -24,6 +24,23 @@ const conv = computed(() => store.conversations.find((c) => c.id === convId.valu
 const messages = computed(() => conv.value?.messages || [])
 const convList = computed(() => store.conversations.filter((c) => c.docId === docId.value))
 const commands = computed(() => store.templates.filter((t) => t.enabled))
+
+// 一轮问答 = 一条 user + 一条 assistant，列表按轮次显示，避免「4 条」被读成「4 个考点」
+const roundCount = (c) => Math.max(1, Math.ceil(c.messages.length / 2))
+
+const lastAiId = computed(() => {
+  for (let i = messages.value.length - 1; i >= 0; i--) {
+    if (messages.value[i].role === 'assistant') return messages.value[i].id
+  }
+  return ''
+})
+
+const followUps = computed(() => {
+  if (streaming.value || !doc.value) return []
+  const last = messages.value.find((m) => m.id === lastAiId.value)
+  if (!last || !last.text) return []
+  return suggestFollowUps(doc.value, last.text, 3)
+})
 
 const quickTips = [
   '先提炼考点，确认这一章在讲什么',
@@ -70,6 +87,12 @@ async function send(text, command) {
 
   ensureConversation()
   const shown = question || command
+
+  // 上一轮的回答用于承接「说得更具体」这类追问
+  const lastAnswer = [...messages.value]
+    .reverse()
+    .find((m) => m.role === 'assistant' && m.text)?.text || ''
+
   store.appendMessage(convId.value, { role: 'user', text: shown })
   store.appendMessage(convId.value, { role: 'assistant', text: '', streaming: true })
 
@@ -84,7 +107,7 @@ async function send(text, command) {
   let buffer = ''
 
   try {
-    for await (const chunk of streamAnswer({ doc: doc.value, command, question })) {
+    for await (const chunk of streamAnswer({ doc: doc.value, command, question, lastAnswer })) {
       buffer += chunk
       last.text = buffer
       await nextTick(scrollBottom)
@@ -205,8 +228,8 @@ watch(() => route.params.docId, (id) => {
           @click="switchConversation(c.id)"
         >
           <div class="conv-title">{{ c.title }}</div>
-          <div class="conv-time">
-            {{ c.messages.length }} 条 · {{ timeOf(c.updatedAt) }}
+          <div class="conv-time" :title="`共 ${c.messages.length} 条消息`">
+            {{ roundCount(c) }} 轮 · {{ timeOf(c.updatedAt) }}
           </div>
         </button>
         <p v-if="!convList.length" class="tiny dim" style="padding: 8px 12px">还没有会话</p>
@@ -271,21 +294,35 @@ watch(() => route.params.docId, (id) => {
             </div>
           </div>
 
-          <div
-            v-for="m in messages"
-            :key="m.id"
-            class="bubble"
-            :class="m.role === 'user' ? 'bubble-user' : 'bubble-ai'"
-          >
-            <span class="bubble-avatar">{{ m.role === 'user' ? '我' : 'AI' }}</span>
-            <div class="bubble-content">
-              <template v-if="m.role === 'user'">{{ m.text }}</template>
-              <template v-else>
-                <div class="md" v-html="renderMarkdown(m.text || (m.streaming ? '正在分析材料…' : ''))"></div>
-                <span v-if="m.streaming" class="caret"></span>
-              </template>
+          <template v-for="m in messages" :key="m.id">
+            <div
+              class="bubble"
+              :class="m.role === 'user' ? 'bubble-user' : 'bubble-ai'"
+            >
+              <span class="bubble-avatar">{{ m.role === 'user' ? '我' : 'AI' }}</span>
+              <div class="bubble-content">
+                <template v-if="m.role === 'user'">{{ m.text }}</template>
+                <template v-else>
+                  <div class="md" v-html="renderMarkdown(m.text || (m.streaming ? '正在分析材料…' : ''))"></div>
+                  <span v-if="m.streaming" class="caret"></span>
+                </template>
+              </div>
             </div>
-          </div>
+
+            <div
+              v-if="m.role === 'assistant' && m.id === lastAiId && followUps.length && !streaming"
+              class="follow-ups"
+            >
+              <span class="follow-label">接着问</span>
+              <button
+                v-for="q in followUps"
+                :key="q"
+                class="follow-chip"
+                :disabled="streaming"
+                @click="send(q)"
+              >{{ q }}</button>
+            </div>
+          </template>
         </div>
       </div>
 
@@ -328,6 +365,23 @@ watch(() => route.params.docId, (id) => {
   display: grid; place-items: center; background: var(--primary-soft); color: var(--primary);
 }
 .tips { margin-top: 18px; display: flex; flex-direction: column; gap: 8px; }
+
+.follow-ups {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  margin: -12px 0 -6px 38px;
+}
+.follow-label { font-size: 11.5px; color: var(--ink-3); flex-shrink: 0; }
+.follow-chip {
+  padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line);
+  background: #fff; font-size: 12.5px; color: var(--primary); text-align: left;
+  transition: border-color .15s, background .15s;
+}
+.follow-chip:hover { border-color: var(--primary); background: var(--primary-soft); }
+.follow-chip:disabled { opacity: .55; cursor: not-allowed; }
+
+@media (max-width: 640px) {
+  .follow-ups { margin-left: 0; }
+}
 .tip-line { display: flex; align-items: center; gap: 9px; font-size: 12.5px; color: var(--ink-2); }
 .tip-dot {
   width: 18px; height: 18px; border-radius: 50%; flex-shrink: 0;
