@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import AppIcon from '@/components/AppIcon.vue'
 import AppToast from '@/components/AppToast.vue'
 import { useSessionStore } from '@/stores/session'
+import { showToast } from '@/utils/toast'
 
 const route = useRoute()
 const router = useRouter()
@@ -20,6 +21,23 @@ const activeKey = computed(() => route.meta.nav || '')
 
 function onBrand() {
   router.push('/')
+}
+
+// 「开始复习」不能写成固定指向 /workbench 的链接：
+// 用户在 workbench 页点它会触发同路径跳转，router 视为重复导航，表现为点了没反应
+function onStart() {
+  const target = store.activeDocId || store.docs[0]?.id
+  if (!target) {
+    if (route.path !== '/workbench') router.push('/workbench')
+    showToast('先上传一份材料，或直接粘贴文本', 'info')
+    return
+  }
+  if (route.name === 'chat') {
+    const conv = store.createConversation(target, '新会话')
+    router.push({ name: 'chat', params: { docId: target }, query: { c: conv.id } })
+  } else {
+    router.push({ name: 'chat', params: { docId: target } })
+  }
 }
 </script>
 
@@ -46,10 +64,10 @@ function onBrand() {
               {{ item.label }}
             </RouterLink>
           </nav>
-          <RouterLink class="btn btn-primary btn-sm" to="/workbench">
+          <button class="btn btn-primary btn-sm" type="button" @click="onStart">
             <AppIcon name="sparkles" :size="15" />
             开始复习
-          </RouterLink>
+          </button>
           <RouterLink class="btn btn-secondary btn-sm" to="/admin">
             后台
           </RouterLink>

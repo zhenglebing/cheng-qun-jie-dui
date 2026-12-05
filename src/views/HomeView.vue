@@ -22,7 +22,8 @@ const steps = [
 ]
 
 function start() {
-  router.push(hasDoc.value ? '/workbench' : '/workbench')
+  // 「上传材料开始」始终进工作台：有材料时是继续用，没材料时是首传
+  router.push('/workbench')
 }
 </script>
 

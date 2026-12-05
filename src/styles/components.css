@@ -367,7 +367,9 @@ button.chip:hover { border-color: #BFD3D8; }
   .brand-sub { display: none; }
   .nav-links a { padding: 6px 9px; font-size: 12.5px; }
   .nav-right { gap: 8px; }
-  .nav-right > .btn { display: none; }
+  /* 只隐藏「后台」入口：移动端是学生使用场景，主行动「开始复习」必须保留 */
+  .nav-right > .btn-secondary { display: none; }
+  .nav-right > .btn-primary { padding: 7px 11px; font-size: 12px; gap: 5px; }
   .page { padding: 20px 16px 40px; }
   .hero { padding: 28px 0 20px; }
   .hero h1 { font-size: 26px; letter-spacing: -.5px; }
