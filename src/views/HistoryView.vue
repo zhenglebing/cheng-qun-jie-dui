@@ -32,6 +32,8 @@ function lastText(conv) {
 }
 
 const when = (ts) => new Date(ts).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+// 一轮问答 = user + assistant，统一按轮次展示，和侧栏口径一致
+const roundCount = (conv) => Math.max(1, Math.ceil(conv.messages.length / 2))
 </script>
 
 <template>
@@ -68,7 +70,7 @@ const when = (ts) => new Date(ts).toLocaleString('zh-CN', { month: '2-digit', da
           <div class="hist-main">
             <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px">
               <span class="badge badge-neutral">{{ c.docName }}</span>
-              <span class="tiny dim">{{ c.messages.length }} 条消息</span>
+              <span class="tiny dim" :title="`共 ${c.messages.length} 条消息`">{{ roundCount(c) }} 轮</span>
             </div>
             <h3 style="font-size: 13.5px; font-weight: 600">{{ c.title }}</h3>
             <p class="tiny dim" style="margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">

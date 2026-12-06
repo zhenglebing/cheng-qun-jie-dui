@@ -42,9 +42,10 @@ export function renderMarkdown(md) {
     if (line.startsWith('## ')) {
       closeList(); closeQuote(); out.push(`<h4>${inline(escapeHtml(line.slice(3)))}</h4>`); continue
     }
-    if (line.startsWith('> ')) {
+    // 模型有时输出「>文字」不带空格，两种都按引用处理，避免行首露出 &gt;
+    if (line.startsWith('>')) {
       closeList()
-      quote.push(inline(escapeHtml(line.slice(2))))
+      quote.push(inline(escapeHtml(line.replace(/^>\s?/, ''))))
       continue
     }
     closeQuote()

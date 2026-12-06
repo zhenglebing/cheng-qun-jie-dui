@@ -219,6 +219,22 @@ const trimDot = (s) => String(s).replace(/[。！？；]$/, '')
 
 const TERM_HEAD_BAD = /^[的了是在和与或也都就而及其这那有为对把被从到着过们个些种所之因如但若则并又很更最]/
 const TERM_TAIL_BAD = /[的了是在和与或也都就而及其这那有为对把被从到着过们个些种所之因如但若则并又很更最]$/
+const FUNC_CHARS = /[的了是在和与或也都就而及其这那有为对把被从到着过们个些种所之因如但若则并又很更最]/
+
+/** 滑窗会切出「调度的基」这类跨词碎片：首尾干净但中间夹着虚词，直接判为噪声 */
+function isCleanTerm(w) {
+  if (TERM_HEAD_BAD.test(w) || TERM_TAIL_BAD.test(w)) return false
+  return !FUNC_CHARS.test(w.slice(1, -1))
+}
+
+const FUNC_SPLIT = /[的了是在和与或也都就而及其这那有为对把被从到着过们个些种所之因如但若则并又很更最]+/
+const GENERIC = new Set([
+  '材料', '内容', '部分', '情况', '问题', '方法', '过程', '时候', '方面', '一般',
+  '同时', '因此', '可以', '没有', '需要', '进行', '使用', '通过', '根据', '例如',
+  '比如', '以上', '以下', '其中', '目的', '结果', '条件', '方式', '步骤', '特点',
+  '作用', '意义', '范围', '要求', '注意', '常见', '主要', '基本', '相关', '不同',
+  '相同', '一定', '一些', '这种', '那种', '之间', '只能', '就是', '还有', '其次',
+])
 
 /**
  * 从材料中抽取真实存在过的术语，用于生成可点击的追问。
@@ -234,13 +250,18 @@ export function suggestFollowUps(doc, lastAnswer = '', limit = 3) {
   for (const s of sentences) {
     const seen = new Set()
     for (const m of s.matchAll(/[a-zA-Z][a-zA-Z0-9_-]{1,15}/g)) seen.add(m[0])
-    const cn = s.replace(/[^\u4e00-\u9fa5]+/g, ' ')
-    for (const seg of cn.split(' ')) {
-      for (let len = 4; len >= 3; len--) {
-        for (let i = 0; i + len <= seg.length; i++) {
-          const w = seg.slice(i, i + len)
-          if (TERM_HEAD_BAD.test(w) || TERM_TAIL_BAD.test(w)) continue
-          seen.add(w)
+    // 先按虚词把句子切成实词段，整段优先作为候选；只有长段才回退到 4 字滑窗，
+    // 这样「时间片轮转」不会掉成「时间片轮」这种半截词。
+    for (const run of s.matchAll(/[\u4e00-\u9fa5]+/g)) {
+      for (const part of run[0].split(FUNC_SPLIT)) {
+        if (part.length < 2 || GENERIC.has(part)) continue
+        if (part.length <= 6) {
+          seen.add(part)
+          continue
+        }
+        for (let i = 0; i + 4 <= part.length; i++) {
+          const w = part.slice(i, i + 4)
+          if (isCleanTerm(w) && !GENERIC.has(w)) seen.add(w)
         }
       }
     }
