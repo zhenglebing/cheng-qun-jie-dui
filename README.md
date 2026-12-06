@@ -95,6 +95,22 @@ npm run preview
 
 > `VITE_*` 变量会进入浏览器构建产物，不能放模型密钥。Coze 或其他模型 Token 必须只保存在服务端。配置代理后，相关材料上下文会发送到该服务端。
 
+#### 本地联调：内置 DeepSeek 代理
+
+仓库自带一个只在开发期生效的模型代理，用于本地验证「真模型」路径，无需另起后端：
+
+```bash
+cp .env.example .env.local
+# 填写 DEEPSEEK_API_KEY，并把 VITE_ASSISTANT_API_URL 设为 /ai/answer
+npm run dev
+```
+
+此时 `server/ai-proxy.mjs` 接管同源 `/ai/answer`：读取 `DEEPSEEK_API_KEY`，以 `deepseek-flash` 调模型，返回 `{ answer, usage }`。密钥只在 Node 进程里，浏览器 Network 面板看不到，`npm run build` 的产物里也搜不到（已验证）。
+
+项目统一使用 **flash 档**模型：单价比 pro 档低、响应更快，复习问答这类短文本足够用，避免答辩演示把额度烧光。云对话页顶部会显示当前来源（服务端 / 缓存 / 本地），便于现场说明。
+
+CI 构建不带 `.env.local`，所以 GitHub Pages 上的站点自动回落本地检索——公开仓库零泄密风险。线上要接真模型，把 `VITE_ASSISTANT_API_URL` 指向自己的服务端代理，密钥放那一侧。
+
 单份材料最多支持 400,000 个字符；会话消息数量和本地存储写入均有上限。浏览器存储空间不足时，应用会优先保留当前材料和较新的会话记录。
 
 ### 演示账号
