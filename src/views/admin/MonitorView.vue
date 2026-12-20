@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import AppIcon from '@/components/AppIcon.vue'
 import { useSessionStore } from '@/stores/session'
+import { formatClock } from '@/utils/format'
 
 const store = useSessionStore()
 
@@ -18,26 +19,35 @@ const days = computed(() => {
       count: calls.length,
       tokens: calls.reduce((s, l) => s + (l.tokens || 0), 0),
       isToday: i === 6,
+      i,
     }
   })
 })
 
 const maxCount = computed(() => Math.max(1, ...days.value.map((d) => d.count)))
+const bars = computed(() => days.value.map((d) => {
+  const h = d.count > 0 ? Math.max(4, Math.round((d.count / maxCount.value) * 140)) : 0
+  return { ...d, h, x: 52 + d.i * 76, cx: 72 + d.i * 76, y: 180 - h }
+}))
+const maxTokens = computed(() => Math.max(1, ...days.value.map((d) => d.tokens)))
 
 const metrics = computed(() => {
   const today = store.todayCalls
-  const ok = today.filter((c) => c.status === 'success').length
+  // 「已停止」是用户主动操作，不算失败
+  const ok = today.filter((c) => c.status !== 'error').length
   const avg = today.length ? today.reduce((s, c) => s + (c.latency || 0), 0) / today.length : 0
   return [
     { label: '今日调用', value: today.length, unit: '次', delta: `累计 ${store.callLogs.length} 次`, tone: 'ok' },
-    { label: '今日 tokens', value: today.reduce((s, c) => s + (c.tokens || 0), 0), unit: '', delta: `总计 ${store.totalTokens}`, tone: 'ok' },
+    { label: '今日 tokens', value: today.reduce((s, c) => s + (c.tokens || 0), 0).toLocaleString('zh-CN'), unit: '', delta: `总计 ${store.totalTokens.toLocaleString('zh-CN')}`, tone: 'ok' },
     { label: '平均耗时', value: (avg / 1000).toFixed(1), unit: 's', delta: '包含接口请求与前端输出时间', tone: 'neutral' },
-    { label: '成功率', value: today.length ? Math.round((ok / today.length) * 100) : 0, unit: '%', delta: `${ok}/${today.length}`, tone: ok === today.length ? 'ok' : 'warn' },
+    { label: '成功率', value: today.length ? Math.round((ok / today.length) * 100) : 0, unit: '%', delta: `${ok}/${today.length}`, tone: today.length === 0 || ok === today.length ? 'ok' : 'warn' },
   ]
 })
 
 const recent = computed(() => store.callLogs.slice(0, 8))
-const when = (ts) => new Date(ts).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
+const when = (ts) => formatClock(ts)
+const statusLabel = (status) => (status === 'success' ? '成功' : status === 'stopped' ? '已停止' : '失败')
+const statusClass = (status) => (status === 'success' ? 'badge-ok' : status === 'stopped' ? 'badge-neutral' : 'badge-danger')
 </script>
 
 <template>
@@ -67,24 +77,25 @@ const when = (ts) => new Date(ts).toLocaleTimeString('zh-CN', { hour: '2-digit',
         </div>
 
         <svg viewBox="0 0 620 220" width="100%" role="img" aria-label="近七天调用量柱状图" style="overflow: visible">
-          <line x1="40" y1="180" x2="600" y2="180" stroke="#E3E8EA" stroke-width="1" />
-          <g v-for="(d, i) in days" :key="d.label">
+          <line x1="40" y1="180" x2="600" y2="180" stroke="#E3E9EB" stroke-width="1" />
+          <g v-for="d in bars" :key="d.label">
             <rect
-              :x="52 + i * 76"
-              :y="180 - (d.count / maxCount) * 140"
+              v-if="d.count > 0"
+              :x="d.x"
+              :y="d.y"
               width="40"
-              :height="Math.max(2, (d.count / maxCount) * 140)"
+              :height="d.h"
               rx="5"
               :fill="d.isToday ? '#1B4B5A' : '#A9C2C9'"
             />
             <text
-              :x="72 + i * 76"
-              :y="180 - (d.count / maxCount) * 140 - 7"
+              :x="d.cx"
+              :y="d.count > 0 ? d.y - 7 : 172"
               text-anchor="middle"
               font-size="11"
-              fill="#5A6B73"
+              :fill="d.count > 0 ? '#56676F' : '#B3BEC2'"
             >{{ d.count }}</text>
-            <text :x="72 + i * 76" y="198" text-anchor="middle" font-size="11" fill="#8A979D">{{ d.label }}</text>
+            <text :x="d.cx" y="198" text-anchor="middle" font-size="11" :fill="d.isToday ? '#15252C' : '#8B999F'">{{ d.label }}</text>
           </g>
         </svg>
 
@@ -97,12 +108,12 @@ const when = (ts) => new Date(ts).toLocaleTimeString('zh-CN', { hour: '2-digit',
           <div v-for="d in days.slice(-3).reverse()" :key="d.label">
             <div style="display: flex; justify-content: space-between; font-size: 12.5px; margin-bottom: 5px">
               <span class="muted">{{ d.label }}{{ d.isToday ? '（今天）' : '' }}</span>
-              <span>{{ d.tokens }} tokens</span>
+              <span>{{ d.tokens.toLocaleString('zh-CN') }} tokens</span>
             </div>
             <div style="height: 6px; border-radius: 3px; background: #EEF2F3; overflow: hidden">
               <div
                 style="height: 100%; border-radius: 3px; background: var(--gold)"
-                :style="{ width: Math.min(100, (d.tokens / Math.max(1, ...days.map(x => x.tokens))) * 100) + '%' }"
+                :style="{ width: Math.min(100, (d.tokens / maxTokens) * 100) + '%' }"
               ></div>
             </div>
           </div>
@@ -110,7 +121,7 @@ const when = (ts) => new Date(ts).toLocaleTimeString('zh-CN', { hour: '2-digit',
 
         <div class="alert alert-gold" style="margin-top: 18px">
           <AppIcon name="zap" :size="15" />
-          <span class="tiny">本地模拟按回答长度估算 tokens；服务端代理可返回 usage.total_tokens 记录实际用量。平台密钥应保存在服务端。</span>
+          <span class="tiny">本地检索按回答长度估算 tokens；服务端代理返回实际 usage.total_tokens 时记录真实用量。平台密钥只保存在服务端。</span>
         </div>
       </section>
     </div>
@@ -130,13 +141,11 @@ const when = (ts) => new Date(ts).toLocaleTimeString('zh-CN', { hour: '2-digit',
           <tbody>
             <tr v-for="l in recent" :key="l.id">
               <td class="dim">{{ when(l.at) }}</td>
-              <td style="max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{ l.docName }}</td>
+              <td style="max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{ l.docName || '—' }}</td>
               <td>{{ l.type }}</td>
               <td>{{ l.tokens }}</td>
               <td>
-                <span class="badge" :class="l.status === 'success' ? 'badge-ok' : 'badge-danger'">
-                  {{ l.status === 'success' ? '成功' : '失败' }}
-                </span>
+                <span class="badge" :class="statusClass(l.status)">{{ statusLabel(l.status) }}</span>
               </td>
             </tr>
           </tbody>

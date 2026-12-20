@@ -15,36 +15,37 @@ body {
   text-rendering: optimizeLegibility;
 }
 
-h1, h2, h3, h4, p, figure, ul, ol { margin: 0; padding: 0; }
+h1, h2, h3, h4, h5, h6, p, figure, ul, ol { margin: 0; padding: 0; }
 ul, ol { list-style: none; }
 img, svg { display: block; max-width: 100%; }
 a { color: inherit; text-decoration: none; }
 button, input, textarea, select { font: inherit; color: inherit; }
 button { cursor: pointer; background: none; border: none; padding: 0; }
+input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color: var(--primary); }
+input[type="checkbox"] { cursor: pointer; }
+::selection { background: rgba(27, 75, 90, .16); }
 
 :focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
-  border-radius: 4px;
+  border-radius: 6px;
 }
 
 /* 滚动条：细、半透明，hover 才加深。保留可见性是刻意的——
    隐藏滚动条会让用户误以为页面已到底，反而降低可发现性 */
 * {
   scrollbar-width: thin;
-  scrollbar-color: rgba(138, 151, 157, .32) transparent; /* --ink-3 */
+  scrollbar-color: rgba(139, 153, 159, .34) transparent;
 }
 
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb {
-  background: rgba(138, 151, 157, .32); /* --ink-3 */
+  background: rgba(139, 153, 159, .34);
   border-radius: 8px;
   transition: background .18s ease;
 }
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(90, 107, 115, .55); /* --ink-2 */
-}
+::-webkit-scrollbar-thumb:hover { background: rgba(86, 103, 111, .55); }
 ::-webkit-scrollbar-corner { background: transparent; }
 
 .sr-only {
@@ -60,6 +61,8 @@ button { cursor: pointer; background: none; border: none; padding: 0; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
   }
 }

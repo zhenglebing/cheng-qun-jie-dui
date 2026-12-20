@@ -5,10 +5,12 @@ const SCHEMA_VERSION = 2
 const MAX_DOCS = 20
 const MAX_CONVERSATIONS = 50
 const MAX_MESSAGES_PER_CONVERSATION = 100
+const MAX_TITLE_CHARS = 40
 export const MAX_DOCUMENT_CHARACTERS = 400_000
 
 const now = () => Date.now()
 const uid = () => globalThis.crypto?.randomUUID?.() || `${now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`
+const cleanTitle = (value) => String(value || '').replace(/\s+/g, ' ').trim().slice(0, MAX_TITLE_CHARS)
 
 const defaultTemplates = [
   { id: 'tpl-kp', name: '提炼考点', command: '考点提炼', desc: '从材料中抽取核心考点与定义', enabled: true },
@@ -38,12 +40,71 @@ function initialState() {
   }
 }
 
+/** 缓存可能被手工改坏：逐字段校验并夹取范围，避免一个脏字段拖垮整个应用 */
+function normalizeAgentConfig(raw, fallback) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ...fallback }
+  const cfg = { ...fallback }
+  for (const key of ['persona', 'rules', 'model']) {
+    if (typeof raw[key] === 'string' && raw[key].trim()) cfg[key] = raw[key].trim()
+  }
+  const temp = Number(raw.temperature)
+  if (Number.isFinite(temp)) cfg.temperature = Math.min(1, Math.max(0, Math.round(temp * 10) / 10))
+  const tokens = Number(raw.maxTokens)
+  if (Number.isFinite(tokens)) cfg.maxTokens = Math.min(8192, Math.max(256, Math.round(tokens)))
+  if (typeof raw.enabled === 'boolean') cfg.enabled = raw.enabled
+  return cfg
+}
+
+function normalizeTemplates(raw, fallback) {
+  if (!Array.isArray(raw)) return fallback
+  const seen = new Set()
+  const list = []
+  for (const t of raw) {
+    if (!t || typeof t !== 'object') continue
+    if (typeof t.name !== 'string' || typeof t.command !== 'string') continue
+    const name = t.name.trim().slice(0, 30)
+    const command = t.command.trim().slice(0, 60)
+    if (!name || !command) continue
+    let id = typeof t.id === 'string' && t.id ? t.id : uid()
+    if (seen.has(id)) id = uid()
+    seen.add(id)
+    list.push({
+      id,
+      name,
+      command,
+      desc: typeof t.desc === 'string' ? t.desc.trim().slice(0, 120) : '',
+      enabled: t.enabled !== false,
+    })
+  }
+  return list
+}
+
+function normalizeCallLogs(raw) {
+  if (!Array.isArray(raw)) return []
+  return raw
+    .filter((l) => l && typeof l === 'object' && Number.isFinite(Number(l.at)))
+    .slice(0, 200)
+    .map((l) => ({
+      id: typeof l.id === 'string' && l.id ? l.id : uid(),
+      at: Number(l.at),
+      docId: typeof l.docId === 'string' ? l.docId : '',
+      docName: typeof l.docName === 'string' ? l.docName : '',
+      type: typeof l.type === 'string' ? l.type : '自由提问',
+      chars: Number.isFinite(Number(l.chars)) ? Number(l.chars) : 0,
+      tokens: Number.isFinite(Number(l.tokens)) ? Number(l.tokens) : 0,
+      latency: Number.isFinite(Number(l.latency)) ? Number(l.latency) : 0,
+      status: ['success', 'error', 'stopped'].includes(l.status) ? l.status : 'success',
+      mode: ['mock', 'server', 'cache'].includes(l.mode) ? l.mode : 'mock',
+      tokenSource: ['estimated', 'reported', 'cached'].includes(l.tokenSource) ? l.tokenSource : 'estimated',
+    }))
+}
+
 function load() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (!raw) return initialState()
     const data = JSON.parse(raw)
-    if (!data || typeof data !== 'object') return initialState()
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return initialState()
 
     // 兼容旧版本的数据结构。只接收符合预期形状的数据，避免损坏的缓存拖垮整个应用。
     const defaults = initialState()
@@ -51,29 +112,46 @@ function load() {
       ? data.docs
         .filter((d) => d && typeof d.id === 'string' && typeof d.name === 'string' && typeof d.text === 'string')
         .slice(0, MAX_DOCS)
-        .map((d) => ({ ...d, chars: d.text.length }))
+        .map((d) => ({
+          id: d.id,
+          name: d.name,
+          ext: typeof d.ext === 'string' ? d.ext : 'txt',
+          size: Number.isFinite(Number(d.size)) ? Number(d.size) : d.text.length,
+          text: d.text,
+          chars: d.text.length,
+          createdAt: Number.isFinite(Number(d.createdAt)) ? Number(d.createdAt) : now(),
+        }))
       : []
     const docIds = new Set(docs.map((d) => d.id))
     const conversations = Array.isArray(data.conversations)
       ? data.conversations
         .filter((c) => c && typeof c.id === 'string' && docIds.has(c.docId))
         .slice(0, MAX_CONVERSATIONS)
-        .map((c) => ({
-          ...c,
-          messages: (Array.isArray(c.messages) ? c.messages : [])
-            .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.text === 'string')
-            .slice(-MAX_MESSAGES_PER_CONVERSATION)
-            .map((m) => ({
-              ...m,
-              text: m.streaming && !m.text ? '上次生成未完成，请重新提问继续复习。' : m.text,
-              streaming: false,
-            })),
-        }))
+        .map((c) => {
+          const createdAt = Number.isFinite(Number(c.createdAt)) ? Number(c.createdAt) : now()
+          return {
+            id: c.id,
+            docId: c.docId,
+            docName: typeof c.docName === 'string' ? c.docName : '',
+            title: cleanTitle(c.title) || '新会话',
+            createdAt,
+            updatedAt: Number.isFinite(Number(c.updatedAt)) ? Number(c.updatedAt) : createdAt,
+            messages: (Array.isArray(c.messages) ? c.messages : [])
+              .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.text === 'string')
+              .slice(-MAX_MESSAGES_PER_CONVERSATION)
+              .map((m) => ({
+                id: typeof m.id === 'string' && m.id ? m.id : uid(),
+                at: Number.isFinite(Number(m.at)) ? Number(m.at) : now(),
+                role: m.role,
+                text: m.streaming && !m.text ? '上次生成未完成，请重新提问继续复习。' : m.text,
+                ...(typeof m.command === 'string' && m.command ? { command: m.command } : {}),
+                streaming: false,
+              })),
+          }
+        })
       : []
 
     return {
-      ...defaults,
-      ...data,
       version: SCHEMA_VERSION,
       storageWarning: false,
       docs,
@@ -81,9 +159,9 @@ function load() {
       activeDocId: docIds.has(data.activeDocId) ? data.activeDocId : docs[0]?.id || null,
       // 演示登录状态不作为认证凭证持久化；刷新后要求重新登录。
       admin: { loggedIn: false, user: '' },
-      callLogs: Array.isArray(data.callLogs) ? data.callLogs.slice(0, 200) : [],
-      templates: Array.isArray(data.templates) ? data.templates : defaults.templates,
-      agentConfig: { ...defaults.agentConfig, ...(data.agentConfig || {}) },
+      agentConfig: normalizeAgentConfig(data.agentConfig, defaults.agentConfig),
+      templates: normalizeTemplates(data.templates, defaults.templates),
+      callLogs: normalizeCallLogs(data.callLogs),
     }
   } catch {
     return initialState()
@@ -126,12 +204,13 @@ export const useSessionStore = defineStore('session', {
         return true
       } catch {
         // 配额紧张时逐级精简持久化副本，不修改页面当前正在使用的内存态。
-        const activeDoc = snapshot.docs.find((d) => d.id === snapshot.activeDocId)
+        const activeDoc = snapshot.docs.find((d) => d.id === snapshot.activeDocId) || snapshot.docs[0]
         const compact = {
           ...snapshot,
           docs: activeDoc ? [activeDoc] : [],
           conversations: snapshot.conversations
             .filter((c) => c.docId === activeDoc?.id)
+            .sort((a, b) => b.updatedAt - a.updatedAt)
             .slice(0, 15)
             .map((c) => ({ ...c, messages: c.messages.slice(-30) })),
           callLogs: [],
@@ -181,21 +260,38 @@ export const useSessionStore = defineStore('session', {
     },
 
     setActiveDoc(id) {
+      if (!this.docs.some((d) => d.id === id)) return
       this.activeDocId = id
       this.persist()
     },
 
-    createConversation(docId, title) {
+    createConversation(docId, title, { reuseEmpty = false } = {}) {
+      if (reuseEmpty) {
+        const draft = this.conversations
+          .filter((c) => c.docId === docId && c.messages.length === 0)
+          .sort((a, b) => b.updatedAt - a.updatedAt)[0]
+        if (draft) return draft
+      }
       const conv = {
         id: uid(), docId,
         docName: this.docs.find((d) => d.id === docId)?.name || '未命名材料',
-        title: title || '新会话',
+        title: cleanTitle(title) || '新会话',
         messages: [], createdAt: now(), updatedAt: now(),
       }
       this.conversations.unshift(conv)
       this.conversations = this.conversations.slice(0, MAX_CONVERSATIONS)
       this.persist()
       return conv
+    },
+
+    renameConversation(id, title) {
+      const conv = this.conversations.find((c) => c.id === id)
+      const next = cleanTitle(title)
+      if (!conv || !next) return false
+      conv.title = next
+      conv.updatedAt = now()
+      this.persist()
+      return true
     },
 
     appendMessage(convId, message) {
@@ -207,18 +303,19 @@ export const useSessionStore = defineStore('session', {
       }
       conv.updatedAt = now()
       if (conv.messages.length === 1 && message.role === 'user') {
-        conv.title = message.text.slice(0, 20) || conv.title
+        conv.title = cleanTitle(message.text).slice(0, 24) || conv.title
       }
       this.persist()
     },
 
-    updateLastMessage(convId, text) {
+    dropLastAssistant(convId) {
       const conv = this.conversations.find((c) => c.id === convId)
-      if (!conv || !conv.messages.length) return
-      const last = conv.messages[conv.messages.length - 1]
-      if (last.role === 'assistant') last.text = text
+      if (!conv || !conv.messages.length) return false
+      if (conv.messages[conv.messages.length - 1].role !== 'assistant') return false
+      conv.messages.pop()
       conv.updatedAt = now()
       this.persist()
+      return true
     },
 
     removeConversation(id) {
@@ -248,14 +345,16 @@ export const useSessionStore = defineStore('session', {
     },
 
     saveAgentConfig(patch) {
-      this.agentConfig = { ...this.agentConfig, ...patch }
+      const next = { ...this.agentConfig, ...patch }
+      this.agentConfig = normalizeAgentConfig(next, this.agentConfig)
       this.persist()
     },
 
     saveTemplate(tpl) {
       const idx = this.templates.findIndex((t) => t.id === tpl.id)
       if (idx >= 0) this.templates[idx] = { ...this.templates[idx], ...tpl }
-      else this.templates.push({ ...tpl, id: uid() })
+      else this.templates.push({ ...tpl, id: tpl.id || uid() })
+      this.templates = normalizeTemplates(this.templates, [])
       this.persist()
     },
 

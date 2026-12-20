@@ -21,6 +21,8 @@ const steps = [
   { no: 3, title: '带走结果', desc: '一键复制或导出 Markdown，会话自动留在历史记录里。' },
 ]
 
+const points = ['本地解析，材料不离开设备', '结论标注原文出处', '不注册也能用']
+
 function start() {
   // 「上传材料开始」始终进工作台：有材料时是继续用，没材料时是首传
   router.push('/workbench')
@@ -30,24 +32,57 @@ function start() {
 <template>
   <main class="page">
     <section class="hero">
-      <span class="hero-kicker">
-        <AppIcon name="sparkles" :size="13" />
-        只依据你上传的课程材料作答
-      </span>
-      <h1>把课程材料变成<br /><em>能背、能练、能问</em>的复习助手</h1>
-      <p class="hero-lead">
-        上传一章讲义，三分钟内拿到考点清单、配套习题和逐句可溯源的答疑。
-        不做泛泛的通用问答，每一条结论都能指回材料原文。
-      </p>
-      <div class="hero-actions">
-        <button class="btn btn-primary" @click="start">
-          <AppIcon name="upload" :size="16" />
-          上传材料开始
-        </button>
-        <RouterLink class="btn btn-secondary" to="/history">
-          <AppIcon name="history" :size="16" />
-          查看历史记录
-        </RouterLink>
+      <div class="hero-grid">
+        <div>
+          <span class="hero-kicker">
+            <AppIcon name="sparkles" :size="13" />
+            只依据你上传的课程材料作答
+          </span>
+          <h1>把课程材料变成<br /><em>能背、能练、能问</em>的复习助手</h1>
+          <p class="hero-lead">
+            上传一章讲义，三分钟内拿到考点清单、配套习题和逐句可溯源的答疑。
+            不做泛泛的通用问答，每一条结论都能指回材料原文。
+          </p>
+          <div class="hero-actions">
+            <button class="btn btn-primary" type="button" @click="start">
+              <AppIcon name="upload" :size="16" />
+              上传材料开始
+            </button>
+            <RouterLink class="btn btn-secondary" to="/history">
+              <AppIcon name="history" :size="16" />
+              查看历史记录
+            </RouterLink>
+          </div>
+          <div class="hero-points">
+            <span v-for="p in points" :key="p" class="hero-point"><span class="dot"></span>{{ p }}</span>
+          </div>
+        </div>
+
+        <div class="hero-preview" aria-hidden="true">
+          <div class="preview-bar">
+            <span class="preview-dot"></span><span class="preview-dot"></span><span class="preview-dot"></span>
+            <span class="preview-title">Review-AI · crm.txt</span>
+          </div>
+          <div class="preview-chat">
+            <div class="preview-user">材料里关于版本控制的关键点有哪些？</div>
+            <div class="preview-ai">
+              <span class="preview-ai-avatar"><AppIcon name="sparkles" :size="12" /></span>
+              <div class="preview-ai-body">
+                <strong>结论</strong>：版本控制用于记录文件的历史变更，并支持多人协作开发，降低多人改同一份文件时的冲突。
+                <div class="preview-quote">版本控制用于记录文件的历史变更，支持多人协作开发。　—— 材料第 3 句</div>
+                <div class="preview-chips">
+                  <span class="preview-chip">已定位到原文</span>
+                  <span class="preview-chip">只依据材料</span>
+                  <span class="preview-chip">可继续追问</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="preview-float">
+            <span class="dot"></span>
+            已标注出处 · 材料第 3 句
+          </div>
+        </div>
       </div>
     </section>
 
@@ -78,12 +113,12 @@ function start() {
     </section>
 
     <section v-if="hasDoc" class="card card-pad" style="margin-top: 24px">
-      <div class="card-head">
+      <div class="card-head" style="margin-bottom: 0">
         <div>
           <h2 class="card-title">接着上次的材料继续</h2>
-          <p class="tiny dim" style="margin-top: 2px">{{ store.activeDoc?.name }}</p>
+          <p class="tiny dim" style="margin-top: 2px">{{ store.activeDoc?.name }} · {{ store.activeDoc?.chars }} 字符</p>
         </div>
-        <RouterLink class="btn btn-secondary btn-sm" :to="`/chat/${store.activeDocId}`">
+        <RouterLink class="btn btn-primary btn-sm" :to="`/chat/${store.activeDocId}`">
           继续复习
           <AppIcon name="right" :size="14" />
         </RouterLink>

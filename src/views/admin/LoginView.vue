@@ -11,16 +11,15 @@ const store = useSessionStore()
 const user = ref('admin')
 const password = ref('')
 const error = ref('')
-const busy = ref(false)
 
 function submit() {
   error.value = ''
-  busy.value = true
   const ok = store.login(user.value.trim(), password.value)
-  busy.value = false
   if (!ok) { error.value = '账号或密码不正确'; return }
-  const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/admin'
-  router.push(redirect)
+  // 只允许跳回后台内部路径，避免被构造的 redirect 带到站外
+  const raw = typeof route.query.redirect === 'string' ? route.query.redirect : '/admin'
+  const redirect = raw.startsWith('/admin') && !raw.startsWith('//') ? raw : '/admin'
+  router.replace(redirect)
 }
 
 function useDemo() {
@@ -52,7 +51,7 @@ function useDemo() {
 
         <p v-if="error" class="alert alert-danger" style="margin-bottom: 14px">{{ error }}</p>
 
-        <button class="btn btn-primary btn-block" type="submit" :disabled="busy">
+        <button class="btn btn-primary btn-block" type="submit">
           <AppIcon name="login" :size="15" />
           登录
         </button>
@@ -61,7 +60,7 @@ function useDemo() {
       <div class="alert alert-gold" style="margin-top: 18px; flex-direction: column; gap: 6px">
         <span><strong>演示账号</strong>　admin / admin123</span>
         <span class="tiny">该账号仅用于原型演示，前端校验不具备真实鉴权能力（见设计说明书 8.7 节）。</span>
-        <button class="btn btn-secondary btn-sm" style="margin-top: 4px; align-self: flex-start" @click="useDemo">
+        <button class="btn btn-secondary btn-sm" type="button" style="margin-top: 4px; align-self: flex-start" @click="useDemo">
           一键填入
         </button>
       </div>

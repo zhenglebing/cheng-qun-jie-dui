@@ -3,6 +3,7 @@ import { computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppIcon from '@/components/AppIcon.vue'
 import AppToast from '@/components/AppToast.vue'
+import AppDialog from '@/components/AppDialog.vue'
 import { useSessionStore } from '@/stores/session'
 import { showToast } from '@/utils/toast'
 
@@ -24,11 +25,12 @@ const isAdmin = computed(() => route.path.startsWith('/admin'))
 const activeKey = computed(() => route.meta.nav || '')
 
 function onBrand() {
-  router.push('/')
+  if (route.path !== '/') router.push('/')
 }
 
 // 「开始复习」不能写成固定指向 /workbench 的链接：
-// 用户在 workbench 页点它会触发同路径跳转，router 视为重复导航，表现为点了没反应
+// 用户在 workbench 页点它会触发同路径跳转，router 视为重复导航，表现为点了没反应。
+// 已经在某个会话里时，相当于「新开一段对话」，但不会重复堆出空的「新会话」。
 function onStart() {
   const target = store.activeDocId || store.docs[0]?.id
   if (!target) {
@@ -36,12 +38,17 @@ function onStart() {
     showToast('先上传一份材料，或直接粘贴文本', 'info')
     return
   }
-  if (route.name === 'chat') {
-    const conv = store.createConversation(target, '新会话')
-    router.push({ name: 'chat', params: { docId: target }, query: { c: conv.id } })
-  } else {
-    router.push({ name: 'chat', params: { docId: target } })
+  const currentDocId = String(route.params.docId || store.activeDocId || '')
+  if (route.name === 'chat' && currentDocId === target) {
+    const currentId = typeof route.query.c === 'string' ? route.query.c : ''
+    const current = store.conversations.find((c) => c.id === currentId)
+    if (current && current.messages.length === 0) return
+    const draft = store.createConversation(target, '新会话', { reuseEmpty: true })
+    if (draft.id === currentId) return
+    router.push({ name: 'chat', params: { docId: target }, query: { c: draft.id } })
+    return
   }
+  router.push({ name: 'chat', params: { docId: target } })
 }
 </script>
 
@@ -49,7 +56,7 @@ function onStart() {
   <div v-if="!isAdmin" class="app-shell">
     <header class="topnav">
       <div class="topnav-inner">
-        <a class="brand" href="#/" @click.prevent="onBrand">
+        <a class="brand" href="#/" aria-label="Review-AI 首页" @click.prevent="onBrand">
           <span class="brand-mark">R</span>
           <span>
             <span class="brand-name">Review-AI</span>
@@ -85,4 +92,5 @@ function onStart() {
   <RouterView v-else />
 
   <AppToast />
+  <AppDialog />
 </template>
