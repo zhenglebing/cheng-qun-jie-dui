@@ -53,7 +53,7 @@ function openConv(c) {
               <th>材料</th>
               <th>类型</th>
               <th>输入</th>
-              <th>tokens（代理可返回实际值）</th>
+              <th>tokens</th>
               <th>耗时</th>
               <th>来源</th>
               <th>状态</th>

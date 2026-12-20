@@ -829,7 +829,7 @@ export async function parseFile(file) {
   text = text.trim()
   if (!text) throw new Error('文件内容为空，换一份再试')
   if (text.length < MIN_DOCUMENT_CHARACTERS) {
-    throw new Error(`文件内容太短（${text.length} 字符），至少需要 ${MIN_DOCUMENT_CHARACTERS} 个字符`)
+    throw new Error(`文件内容太短：${text.length} 字符，至少需要 ${MIN_DOCUMENT_CHARACTERS} 个字符`)
   }
   if (text.length > 400_000) throw new Error('单份材料最多支持 400,000 个字符，请拆分后上传')
   return { name: file.name, size: file.size, ext, text }

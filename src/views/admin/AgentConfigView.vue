@@ -8,11 +8,11 @@ import { hasServerProxy } from '@/services/api'
 const store = useSessionStore()
 
 const MODELS = [
-  { value: 'mock-review-1', label: 'mock-review-1（本地模拟）' },
-  { value: 'deepseek-flash', label: 'deepseek-flash（服务端代理 · 默认）' },
-  { value: 'deepseek-chat', label: 'deepseek-chat（服务端代理）' },
-  { value: 'deepseek-reasoner', label: 'deepseek-reasoner（服务端代理）' },
-  { value: 'doubao-pro', label: 'doubao-pro（服务端代理）' },
+  { value: 'mock-review-1', label: 'mock-review-1 · 本地模拟' },
+  { value: 'deepseek-flash', label: 'deepseek-flash · 默认' },
+  { value: 'deepseek-chat', label: 'deepseek-chat' },
+  { value: 'deepseek-reasoner', label: 'deepseek-reasoner' },
+  { value: 'doubao-pro', label: 'doubao-pro' },
 ]
 
 const form = ref({ ...store.agentConfig })
@@ -29,7 +29,7 @@ const dirty = computed(() => JSON.stringify(toComparable(form.value)) !== JSON.s
 const modelOptions = computed(() => (
   MODELS.some((m) => m.value === form.value.model)
     ? MODELS
-    : [{ value: form.value.model, label: `${form.value.model}（自定义）` }, ...MODELS]
+    : [{ value: form.value.model, label: `${form.value.model} · 自定义` }, ...MODELS]
 ))
 const usingProxyModel = computed(() => form.value.model !== 'mock-review-1')
 const proxyMissing = computed(() => usingProxyModel.value && !hasServerProxy)
@@ -55,7 +55,7 @@ function save() {
   })
   form.value = { ...store.agentConfig }
   const clamped = maxTokens !== Math.round(rawTokens) || temperature !== rawTemp
-  showToast(clamped ? '配置已保存（超出范围的参数已自动修正）' : '配置已保存', 'success')
+  showToast(clamped ? '配置已保存，超出范围的参数已自动修正' : '配置已保存', 'success')
 }
 
 function reset() {
@@ -73,7 +73,7 @@ function reset() {
     <div class="alert alert-info" style="margin-bottom: 16px">
       <AppIcon name="shield" :size="16" />
       <span>
-        当前回答来源：<strong>{{ hasServerProxy ? '服务端代理已配置' : '本地材料检索（模拟回答）' }}</strong>。
+        当前回答来源：<strong>{{ hasServerProxy ? '服务端代理已配置' : '本地材料检索' }}</strong>。
         模型密钥只保存在服务端；未配置代理时，应用只在本机按材料内容做检索与摘录。
       </span>
     </div>
@@ -81,8 +81,8 @@ function reset() {
     <div class="alert alert-gold" v-if="proxyMissing" style="margin-bottom: 16px">
       <AppIcon name="alert" :size="16" />
       <span>
-        已选择服务端模型 <strong>{{ form.model }}</strong>，但当前构建没有配置服务端代理（VITE_ASSISTANT_API_URL）。
-        开发时请在 .env.local 填写并重启；静态部署时会自动回落到本地检索。
+        已选择服务端模型 <strong>{{ form.model }}</strong>，但当前构建没有配置服务端代理。
+        开发时请在 .env.local 填写 VITE_ASSISTANT_API_URL 并重启；静态部署时会自动回落到本地检索。
       </span>
     </div>
 
@@ -96,9 +96,9 @@ function reset() {
         </div>
 
         <div class="field">
-          <label class="label" for="persona">人设（System Prompt）</label>
+          <label class="label" for="persona">人设</label>
           <textarea id="persona" v-model="form.persona" class="textarea" maxlength="400"></textarea>
-          <span class="hint">本地检索不调用模型；服务端代理会把这段人设附在系统提示词后面（最多 400 字）。</span>
+          <span class="hint">服务端代理会把这段人设附在系统提示词后面，最多 400 字；本地检索不调用模型。</span>
         </div>
 
         <div class="field">
@@ -109,7 +109,7 @@ function reset() {
 
         <label class="check-row" style="margin-bottom: 16px">
           <input v-model="form.enabled" type="checkbox" />
-          启用当前智能体（停用后一律使用本地检索）
+          启用当前智能体
         </label>
 
         <div style="display: flex; gap: 10px; flex-wrap: wrap">
@@ -139,7 +139,7 @@ function reset() {
         </div>
 
         <div class="field">
-          <label class="label" for="tokens">单次最大输出（tokens）</label>
+          <label class="label" for="tokens">单次最大输出 tokens</label>
           <input id="tokens" v-model="form.maxTokens" type="number" class="input" min="256" max="8192" step="128" />
           <span class="hint">范围 256–8192，服务端代理会读取该参数；本地检索不限制输出长度。</span>
         </div>

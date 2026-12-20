@@ -330,7 +330,7 @@ export const useSessionStore = defineStore('session', {
     },
 
     login(user, password) {
-      // 演示后台：账号固定，仅用于原型演示，不具备真实鉴权能力（已在设计说明书 8.7 节声明）
+      // 演示后台：账号固定，仅用于原型演示，不具备真实鉴权能力
       if (user === 'admin' && password === 'admin123') {
         this.admin = { loggedIn: true, user }
         this.persist()

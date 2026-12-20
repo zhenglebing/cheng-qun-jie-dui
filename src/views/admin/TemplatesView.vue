@@ -98,7 +98,7 @@ async function remove(tpl) {
         <div class="field">
           <label class="label" for="t-cmd">指令内容</label>
           <input id="t-cmd" v-model="form.command" class="input" maxlength="60" placeholder="考点提炼" />
-          <span class="hint">内置指令（考点提炼 / 习题生成 / 章节小结）会走对应模板；其它内容按自由提问处理。</span>
+          <span class="hint">考点提炼、习题生成、章节小结等内置指令会走对应模板；其它内容按自由提问处理。</span>
         </div>
       </div>
       <div class="field">

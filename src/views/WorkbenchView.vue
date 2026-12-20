@@ -36,7 +36,7 @@ async function handleFiles(files) {
       try {
         const parsed = await parseFile(file)
         store.addDoc(parsed)
-        showToast(`已解析 ${file.name}（${parsed.text.length} 字符）`, 'success')
+        showToast(`已解析 ${file.name} · ${parsed.text.length} 字符`, 'success')
       } catch (err) {
         showToast(`${file.name}：${err.message || '解析失败'}`, 'error', 3200)
       }
@@ -166,7 +166,7 @@ async function remove(doc) {
       <div class="field">
         <label class="label" for="paste-text">
           材料内容
-          <span class="dim" style="font-weight: 400">（{{ pasteText.trim().length }} 字符）</span>
+          <span class="dim" style="font-weight: 400">{{ pasteText.trim().length }} 字符</span>
         </label>
         <textarea id="paste-text" v-model="pasteText" class="textarea" style="min-height: 190px" placeholder="把章节内容粘贴到这里…" />
         <span class="hint">至少 {{ MIN_DOCUMENT_CHARACTERS }} 个字符；粘贴内容只保存在当前浏览器。</span>

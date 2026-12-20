@@ -107,7 +107,7 @@ const statusClass = (status) => (status === 'success' ? 'badge-ok' : status === 
         <div style="display: flex; flex-direction: column; gap: 12px">
           <div v-for="d in days.slice(-3).reverse()" :key="d.label">
             <div style="display: flex; justify-content: space-between; font-size: 12.5px; margin-bottom: 5px">
-              <span class="muted">{{ d.label }}{{ d.isToday ? '（今天）' : '' }}</span>
+              <span class="muted">{{ d.label }}{{ d.isToday ? ' · 今天' : '' }}</span>
               <span>{{ d.tokens.toLocaleString('zh-CN') }} tokens</span>
             </div>
             <div style="height: 6px; border-radius: 3px; background: #EEF2F3; overflow: hidden">

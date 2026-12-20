@@ -1,7 +1,7 @@
 <script setup>
 import { computed } from 'vue'
 
-// 图标全部内联，不依赖任何 CDN —— 断网也能正常显示（对应优化项 S5）
+// 图标全部内联，不依赖任何 CDN，断网也能正常显示
 const ICONS = {
   plus: ['M12 5v14', 'M5 12h14'],
   upload: ['M12 16V4', 'M7.5 8.5 12 4l4.5 4.5', 'M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2'],

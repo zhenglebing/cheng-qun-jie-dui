@@ -87,7 +87,6 @@ function useDemo() {
 
       <div class="alert alert-gold" style="margin-top: 18px; flex-direction: column; gap: 6px">
         <span><strong>演示账号</strong>　admin / admin123</span>
-        <span class="tiny">该账号仅用于原型演示，前端校验不具备真实鉴权能力（见设计说明书 8.7 节）。</span>
         <button class="btn btn-secondary btn-sm" type="button" style="margin-top: 4px; align-self: flex-start" @click="useDemo">
           <AppIcon name="sparkles" :size="13" />
           一键填入
