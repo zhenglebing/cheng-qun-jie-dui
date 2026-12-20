@@ -391,9 +391,9 @@ const shortQuestion = (q) => {
 
 /* ── 推荐追问 ─────────────────────────────────── */
 
-const TERM_HEAD_BAD = /^[的了是在和与或也都就而及其这那有为对把被从到着过们个些种所之因如但若则并又很更最]/
-const TERM_TAIL_BAD = /[的了是在和与或也都就而及其这那有为对把被从到着过们个些种所之因如但若则并又很更最]$/
-const FUNC_CHARS = /[的了是在和与或也都就而及其这那有为对把被从到着过们个些种所之因如但若则并又很更最]/
+const TERM_HEAD_BAD = /^[的了是在和与或也都就而及其这那有为对把被从到着过们个些种所之因如但若则并又很最]/
+const TERM_TAIL_BAD = /[的了是在和与或也都就而及其这那有为对把被从到着过们个些种所之因如但若则并又很最]$/
+const FUNC_CHARS = /[的了是在和与或也都就而及其这那有为对把被从到着过们个些种所之因如但若则并又很最]/
 
 /** 滑窗会切出「调度的基」这类跨词碎片：首尾干净但中间夹着虚词，直接判为噪声 */
 function isCleanTerm(w) {
@@ -401,7 +401,8 @@ function isCleanTerm(w) {
   return !FUNC_CHARS.test(w.slice(1, -1))
 }
 
-const FUNC_SPLIT = /[的了是在和与或也都就而及其这那有为对把被从到着过们个些种所之因如但若则并又很更最]+/
+// 注意：「更」不能当虚词切，否则「变更控制 / 更新」会被切碎成「历史变」这类半截词
+const FUNC_SPLIT = /[的了是在和与或也都就而及其这那有为对把被从到着过们个些种所之因如但若则并又很最]+/
 // 双字动词/介词先把句子断开，避免「版本控制用于记录文件」被滑窗切成「本控制用」这种跨词碎片
 const SPLIT_WORDS = /包括|包含|要求|支持|提供|实现|完成|保证|采用|使用|通过|根据|按照|针对|围绕|基于|属于|具有|成为|作为|分为|用于|用来|可以|能够|需要|应该|必须|促进|推动|提高|提升|增强|加强|降低|减少|避免|防止|进行|开展|强调|展示|改进|识别|发现|鼓励|允许|帮助|满足|符合|达到|保持|建立|形成|构成|导致|引起|造成|影响|反映|体现|代表|标志|意味|表示|表明|指出|贯穿/g
 // 切段后常残留「版本控制用」这类单字动词/介词尾巴，去掉后再作为候选术语
@@ -454,13 +455,16 @@ export function suggestFollowUps(doc, lastAnswer = '', limit = 3) {
     // 先按虚词把句子切成实词段，整段优先作为候选；只有长段才回退到 4 字滑窗，
     // 这样「时间片轮转」不会掉成「时间片轮」这种半截词。
     for (const run of s.text.matchAll(/[\u4e00-\u9fa5]+/g)) {
-      for (const rawPart of run[0].replace(SPLIT_WORDS, ' ').split(FUNC_SPLIT)) {
-        const part = stripVerb(cleanPart(rawPart.trim()))
-        if (part.length < 2 || GENERIC.has(part)) continue
-        if (part.length <= 6) { seen.add(part); continue }
-        for (let i = 0; i + 4 <= part.length; i++) {
-          const w = part.slice(i, i + 4)
-          if (isCleanTerm(w) && !GENERIC.has(w)) seen.add(w)
+      for (const piece of run[0].replace(SPLIT_WORDS, ' ').split(FUNC_SPLIT)) {
+        // SPLIT_WORDS 把双字动词换成了空格，按空白再切一次，避免「主要 版本控制」被当成一个长词滑窗
+        for (const rawPart of piece.split(/\s+/)) {
+          const part = stripVerb(cleanPart(rawPart.trim()))
+          if (part.length < 2 || GENERIC.has(part)) continue
+          if (part.length <= 6) { seen.add(part); continue }
+          for (let i = 0; i + 4 <= part.length; i++) {
+            const w = part.slice(i, i + 4)
+            if (isCleanTerm(w) && !GENERIC.has(w)) seen.add(w)
+          }
         }
       }
     }

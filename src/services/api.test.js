@@ -139,6 +139,21 @@ describe('推荐追问', () => {
     expect(res.some((q) => q.includes('版本控制') || q.includes('配置管理'))).toBe(true)
   })
 
+  it('追问术语不含空格、不会把「变更」「历史变更」切碎', () => {
+    const lastAnswer = '材料中提到版本控制用于记录文件的历史变更，支持多人协作开发。变更控制要求所有修改都必须经过评审和批准。'
+    const res = suggestFollowUps(DOC, lastAnswer, 6)
+    expect(res.length).toBeGreaterThan(0)
+    for (const q of res) {
+      const m = q.match(/「(.+?)」|^(.+?) 是什么？|材料里关于 (.+?) 的关键点/)
+      const term = m && (m[1] || m[2] || m[3])
+      if (term) expect(term).not.toMatch(/\s/)
+    }
+    const joined = res.join('')
+    expect(joined).not.toContain('版本控 ')
+    expect(joined).not.toContain('历史变 ')
+    expect(joined).not.toContain('历史变」')
+  })
+
   it('材料过短或没有可用术语时安全返回', () => {
     expect(suggestFollowUps({ text: '太短了' }, '', 3)).toEqual([])
     const res = suggestFollowUps({ text: '甲乙丙丁戊己庚辛壬癸子丑寅卯辰巳午未申酉戌亥。' }, '', 3)
