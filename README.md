@@ -89,7 +89,7 @@ npm run preview
 | 管理后台 | 已实现 | 登录、智能体人设与约束、模型与参数、指令模板增删改、调用记录、额度监控 |
 | 响应式 | 已实现 | 桌面 / 平板 / 手机多档断点，会话栏在窄屏转为带遮罩的抽屉 |
 | 图标与图表 | 已实现 | 全部内联 SVG，无外部 CDN 请求；品牌标识 AppLogo 统一用于导航 / 登录 / 消息头像，并提供 favicon、apple-touch-icon 与 PWA manifest 图标 |
-| 单元测试 | 已实现 | Vitest 52 个用例，CI 在构建前自动运行 `npm test` |
+| 单元测试 | 已实现 | Vitest 71 个用例，CI 在构建前自动运行 `npm test` |
 
 ### 第四轮优化记录
 
@@ -156,6 +156,12 @@ CI 构建不带 `.env.local`，所以 GitHub Pages 上的站点自动回落本�
 后台地址 `#/admin`，演示账号 `admin` / `admin123`。该账号为前端校验，仅用于原型演示，不具备真实鉴权能力（见《系统设计说明书》8.7 节）。
 
 ## 设计文档
+
+### Beta 冲刺材料
+
+- [项目成果汇报 PPT](docs/beta/Review-AI项目成果汇报.pptx)
+- [自动化单元测试截图](docs/beta/automation-test-report.png)（测试包提供的运行记录）
+- [新增自动化单元测试](tests/automation-unit-tests/)：覆盖路由守卫、代理、确认框和通知。安装依赖后执行 `npm test`。
 
 | 文档 | 内容 |
 |---|---|
