@@ -2,6 +2,7 @@
 import { computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppIcon from '@/components/AppIcon.vue'
+import AppLogo from '@/components/AppLogo.vue'
 import AppToast from '@/components/AppToast.vue'
 import AppDialog from '@/components/AppDialog.vue'
 import { useSessionStore } from '@/stores/session'
@@ -16,9 +17,9 @@ watch(() => store.storageWarning, (limited) => {
 })
 
 const nav = [
-  { key: 'home', label: '首页', to: '/' },
-  { key: 'workbench', label: '工作台', to: '/workbench' },
-  { key: 'history', label: '历史记录', to: '/history' },
+  { key: 'home', label: '首页', to: '/', icon: 'home' },
+  { key: 'workbench', label: '工作台', to: '/workbench', icon: 'file-text' },
+  { key: 'history', label: '历史记录', to: '/history', icon: 'history' },
 ]
 
 const isAdmin = computed(() => route.path.startsWith('/admin'))
@@ -57,7 +58,7 @@ function onStart() {
     <header class="topnav">
       <div class="topnav-inner">
         <a class="brand" href="#/" aria-label="Review-AI 首页" @click.prevent="onBrand">
-          <span class="brand-mark">R</span>
+          <AppLogo class="brand-logo" :size="32" />
           <span>
             <span class="brand-name">Review-AI</span>
             <span class="brand-sub">大学生课程复习助手</span>
@@ -72,6 +73,7 @@ function onStart() {
               :to="item.to"
               :class="{ active: activeKey === item.key }"
             >
+              <AppIcon :name="item.icon" :size="15" />
               {{ item.label }}
             </RouterLink>
           </nav>
@@ -79,7 +81,8 @@ function onStart() {
             <AppIcon name="sparkles" :size="15" />
             开始复习
           </button>
-          <RouterLink class="btn btn-secondary btn-sm" to="/admin">
+          <RouterLink class="btn btn-secondary btn-sm admin-entry" to="/admin">
+            <AppIcon name="shield" :size="14" />
             后台
           </RouterLink>
         </div>

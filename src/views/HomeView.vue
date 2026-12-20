@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import AppIcon from '@/components/AppIcon.vue'
+import AppLogo from '@/components/AppLogo.vue'
 import { useSessionStore } from '@/stores/session'
 
 const router = useRouter()
@@ -66,7 +67,7 @@ function start() {
           <div class="preview-chat">
             <div class="preview-user">材料里关于版本控制的关键点有哪些？</div>
             <div class="preview-ai">
-              <span class="preview-ai-avatar"><AppIcon name="sparkles" :size="12" /></span>
+              <AppLogo class="preview-ai-avatar" :size="24" />
               <div class="preview-ai-body">
                 <strong>结论</strong>：版本控制用于记录文件的历史变更，并支持多人协作开发，降低多人改同一份文件时的冲突。
                 <div class="preview-quote">版本控制用于记录文件的历史变更，支持多人协作开发。　—— 材料第 3 句</div>

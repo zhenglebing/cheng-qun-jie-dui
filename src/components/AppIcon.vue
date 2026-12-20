@@ -1,4 +1,6 @@
 <script setup>
+import { computed } from 'vue'
+
 // 图标全部内联，不依赖任何 CDN —— 断网也能正常显示（对应优化项 S5）
 const ICONS = {
   plus: ['M12 5v14', 'M5 12h14'],
@@ -34,6 +36,16 @@ const ICONS = {
   down: ['M12 5v14', 'M6 13l6 6 6-6'],
   close: ['M6 6l12 12', 'M18 6 6 18'],
   layers: ['M12 3l9 5-9 5-9-5 9-5z', 'M3 13l9 5 9-5', 'M3 17l9 5 9-5'],
+  home: ['M3 10.5 12 3l9 7.5', 'M5 9.5V21h14V9.5', 'M9.5 21v-6h5v6'],
+  'file-text': ['M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z', 'M14 3v5h5', 'M9 13h6', 'M9 17h6'],
+  stop: ['M7 7h10a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z'],
+  eye: ['M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z'],
+  'eye-off': ['M3 3l18 18', 'M10.6 5.2A10.8 10.8 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4', 'M6.5 6.7A17 17 0 0 0 2 12s3.6 7 10 7a10 10 0 0 0 4.2-.9', 'M9.9 9.9a3 3 0 0 0 4.2 4.2'],
+  lock: ['M6 11h12a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1z', 'M8 11V8a4 4 0 0 1 8 0v3'],
+  user: ['M20 21a8 8 0 0 0-16 0', 'M12 13a5 5 0 1 0 0-10 5 5 0 0 0 0 10z'],
+  info: ['M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z', 'M12 11v5', 'M12 8h.01'],
+  'check-circle': ['M21.5 11.1V12a9.5 9.5 0 1 1-5.6-8.7', 'M9 11.5l3 3 8.5-8.5'],
+  'alert-circle': ['M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z', 'M12 8v5', 'M12 16h.01'],
 }
 
 const props = defineProps({
@@ -42,11 +54,13 @@ const props = defineProps({
   strokeWidth: { type: [Number, String], default: 1.8 },
 })
 
-const paths = ICONS[props.name] || []
+// name 可能随状态切换（如密码可见 / 重命名与关闭），必须用 computed 才能跟着刷新
+const paths = computed(() => ICONS[props.name] || [])
 </script>
 
 <template>
   <svg
+    class="app-icon"
     :width="size"
     :height="size"
     viewBox="0 0 24 24"

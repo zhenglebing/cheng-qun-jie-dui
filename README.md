@@ -88,7 +88,7 @@ npm run preview
 | 结果带走 | 已实现 | 一键复制全文、导出 Markdown |
 | 管理后台 | 已实现 | 登录、智能体人设与约束、模型与参数、指令模板增删改、调用记录、额度监控 |
 | 响应式 | 已实现 | 桌面 / 平板 / 手机多档断点，会话栏在窄屏转为带遮罩的抽屉 |
-| 图标与图表 | 已实现 | 全部内联 SVG，无外部 CDN 请求，断网可正常演示 |
+| 图标与图表 | 已实现 | 全部内联 SVG，无外部 CDN 请求；品牌标识 AppLogo 统一用于导航 / 登录 / 消息头像，并提供 favicon、apple-touch-icon 与 PWA manifest 图标 |
 | 单元测试 | 已实现 | Vitest 52 个用例，CI 在构建前自动运行 `npm test` |
 
 ### 第四轮优化记录
@@ -116,6 +116,13 @@ npm run preview
 - 本地存储：`agentConfig` / 模板 / 调用日志逐字段校验与范围夹取；`createConversation` 复用空草稿避免堆出一串「新会话」；重命名、删除、重新生成、停止生成均记录到调用日志（新增「已停止」状态）。
 - 历史记录按最近更新时间排序、排除空白草稿、支持搜索对话内容；删除材料 / 对话 / 模板前统一弹出应用内确认框，并提示会被级联删除的对话数量。
 - 安全细节：后台登录 `redirect` 只允许站内 `/admin` 路径；Markdown 渲染补充表格、代码/加粗隔离与链接协议白名单。
+
+**图标细节（第五次小优化）**
+
+- 新增品牌标识 `AppLogo.vue`（圆角方形 + 打开的书页 + 金色星芒），替换原先的文字「R」方块，统一用于顶栏、后台侧栏、登录卡片、对话欢迎页、AI 消息头像与首页预览卡片。
+- 图标库补齐常用线性图标（home、file-text、stop、eye / eye-off、lock、user、info、check-circle、alert-circle 等），并修复 `AppIcon` 在 `name` 动态切换时不更新的问题（改为 `computed`）。
+- 顶栏导航、后台入口、登录表单（账号 / 密码前缀图标、密码显示切换）、轻提示（成功 / 失败 / 提示各自的图标）接入图标；窄屏下自动隐藏导航图标，避免顶栏拥挤。
+- 站点图标体系：`public/favicon.svg`、`favicon.ico`、`apple-touch-icon.png`、`icons/icon-192.png`、`icons/icon-512.png`、`icons/icon-maskable-512.png` 与 `site.webmanifest`，支持添加到主屏幕；所有资源使用相对路径，子目录部署同样有效。
 
 ### AI 服务模式
 

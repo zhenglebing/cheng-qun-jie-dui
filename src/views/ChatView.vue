@@ -2,6 +2,7 @@
 import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppIcon from '@/components/AppIcon.vue'
+import AppLogo from '@/components/AppLogo.vue'
 import { useSessionStore } from '@/stores/session'
 import { streamAnswer, suggestFollowUps, hasServerProxy } from '@/services/api'
 import { renderMarkdown } from '@/utils/markdown'
@@ -541,7 +542,7 @@ watch(() => [route.params.docId, route.query.c], ([id, c]) => {
       <div ref="bodyEl" class="chat-body" @scroll.passive="onBodyScroll">
         <div class="chat-thread">
           <div v-if="!messages.length" class="chat-welcome">
-            <div class="welcome-logo"><AppIcon name="sparkles" :size="24" /></div>
+            <AppLogo class="welcome-logo" :size="54" />
             <h2>{{ greeting }}，想复习什么？</h2>
             <p class="welcome-sub">回答只依据你上传的课程材料，材料没写的会直接说没有，并尽量把结论指回原文。</p>
             <span class="welcome-doc">
@@ -578,7 +579,7 @@ watch(() => [route.params.docId, route.query.c], ([id, c]) => {
             </div>
 
             <div v-else class="msg msg-ai">
-              <span class="msg-avatar"><AppIcon name="sparkles" :size="15" /></span>
+              <AppLogo class="msg-avatar" :size="30" />
               <div class="msg-body">
                 <div v-if="m.streaming && !m.text" class="typing">
                   <span class="typing-dots"><i></i><i></i><i></i></span>
